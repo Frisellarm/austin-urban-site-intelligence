@@ -1,0 +1,29 @@
+name: "atx_permits"
+version: "1.0.0"
+config-version: 2
+
+profile: "atx_permits"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+vars:
+  # 15-day scan window covers the 14-day Socrata extraction lookback plus 1-day UTC buffer.
+  lookback_days: 15
+
+models:
+  atx_permits:
+    staging:
+      +schema: staging
+      +materialized: incremental
+    marts:
+      +schema: marts
+      +materialized: table

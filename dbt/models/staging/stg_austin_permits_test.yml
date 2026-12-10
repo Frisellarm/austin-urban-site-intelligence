@@ -1,0 +1,101 @@
+unit_tests:
+  - name: test_stg_austin_permits_dedup_and_cleaning
+    model: stg_austin_permits
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: source('austin_open_data', 'austin_issued_permits')
+        rows:
+          # Duplicate permit_number: later _ingested_at should win
+          - permit_number: " 2026-000001 BP "
+            permittype: "BP"
+            permit_type_desc: "Building Permit"
+            work_class: "New"
+            permit_class_mapped: "Residential"
+            permit_class: "R- 101 Single Family Houses"
+            applieddate: "2026-01-01"
+            issue_date: "2026-01-11"
+            statusdate: "2026-01-11"
+            calendar_year_issued: 2026
+            expiresdate: "2026-07-10"
+            status_current: "Active"
+            original_zip: "78704-1234"
+            council_district: 9
+            latitude: 30.25
+            longitude: -97.76
+            total_job_valuation: 250000.0
+            total_new_add_sqft: 1800.0
+            housing_units: 1
+            description: "Old snapshot"
+            socrata_updated_at: "2026-01-12T00:00:00Z"
+            _ingested_at: "2026-01-12T06:00:00Z"
+            _batch_id: "20260112T060000Z_aaaa1111"
+            _load_mode: "incremental"
+          - permit_number: "2026-000001 BP"
+            permittype: "BP"
+            permit_type_desc: "Building Permit"
+            work_class: "New"
+            permit_class_mapped: "Residential"
+            permit_class: "R- 101 Single Family Houses"
+            applieddate: "2026-01-01"
+            issue_date: "2026-01-11"
+            statusdate: "2026-01-15"
+            calendar_year_issued: 2026
+            expiresdate: "2026-07-10"
+            status_current: "Final"
+            original_zip: "78704-1234"
+            council_district: 9
+            latitude: 30.25
+            longitude: -97.76
+            total_job_valuation: 260000.0
+            total_new_add_sqft: 1800.0
+            housing_units: 1
+            description: "Latest snapshot"
+            socrata_updated_at: "2026-01-15T00:00:00Z"
+            _ingested_at: "2026-01-16T06:00:00Z"
+            _batch_id: "20260116T060000Z_bbbb2222"
+            _load_mode: "incremental"
+          # Inverted dates (issue_date < applieddate) should null approval_latency_days and flag true
+          - permit_number: "2026-000002 EP"
+            permittype: "EP"
+            permit_type_desc: "Electrical Permit"
+            work_class: "Remodel"
+            permit_class_mapped: "Commercial"
+            permit_class: "C- 329 Structures Other Than Bldgs"
+            applieddate: "2026-02-10"
+            issue_date: "2026-02-01"
+            statusdate: "2026-02-10"
+            calendar_year_issued: 2026
+            expiresdate: "2026-08-01"
+            status_current: "Active"
+            original_zip: "78701"
+            council_district: 99
+            latitude: 30.27
+            longitude: -97.74
+            total_job_valuation: -50.0
+            total_new_add_sqft: 0.0
+            housing_units: 0
+            description: "Inverted dates"
+            socrata_updated_at: "2026-02-11T00:00:00Z"
+            _ingested_at: "2026-02-11T06:00:00Z"
+            _batch_id: "20260211T060000Z_cccc3333"
+            _load_mode: "incremental"
+    expect:
+      rows:
+        - permit_number: "2026-000001 BP"
+          status_current: "Final"
+          original_zip: "78704"
+          council_district: 9
+          total_job_valuation: 260000.0
+          approval_latency_days: 10
+          has_inverted_review_dates: false
+          _batch_id: "20260116T060000Z_bbbb2222"
+        - permit_number: "2026-000002 EP"
+          status_current: "Active"
+          original_zip: "78701"
+          council_district: null
+          total_job_valuation: null
+          approval_latency_days: null
+          has_inverted_review_dates: true
+          _batch_id: "20260211T060000Z_cccc3333"

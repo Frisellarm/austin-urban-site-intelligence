@@ -1,0 +1,51 @@
+# Configuration for Socrata -> Parquet -> BigQuery batch ingestion (`ingest/load_permits.py`).
+
+socrata:
+  dataset_id: "3syk-w9eu"
+  endpoint: "https://data.austintexas.gov/resource/3syk-w9eu.json"
+  page_size: 50000
+  timeout_seconds: 60.0
+  max_retries: 5
+  order_by: ":id"
+  select_fields:
+    - permit_number
+    - permittype
+    - permit_type_desc
+    - work_class
+    - permit_class_mapped
+    - permit_class
+    - applieddate
+    - issue_date
+    - statusdate
+    - calendar_year_issued
+    - expiresdate
+    - status_current
+    - original_zip
+    - council_district
+    - latitude
+    - longitude
+    - total_job_valuation
+    - total_new_add_sqft
+    - housing_units
+    - description
+    - ":updated_at AS socrata_updated_at"
+
+bigquery:
+  project_id: "atx-permits-dw-prod"
+  dataset: "raw"
+  table: "austin_issued_permits"
+  location: "US"
+  partition_field: "_ingested_at"
+  partition_type: "DAY"
+  clustering_fields:
+    - permit_number
+    - issue_date
+
+watermark:
+  # Note: Austin's Socrata ETL resets `:updated_at` across all 2.39M rows on republish,
+  # and `applieddate` misses older applications issued today. Incremental loads therefore
+  # filter and bookmark on `issue_date` and `statusdate` (~12k rows/14d vs 2.39M rows).
+  use_table_high_watermark: true
+  table_scan_partition_days: 60
+  overlap_days: 7
+  default_lookback_days: 14

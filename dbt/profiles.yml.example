@@ -1,0 +1,30 @@
+# Copy this file to `dbt/profiles.yml` (or `~/.dbt/profiles.yml`) for local development.
+# Both targets enforce a per-query `maximum_bytes_billed` guardrail (5 GiB) to stay
+# well below the 10 GiB/day per-user and 25 GiB/day project-wide free-tier quotas.
+
+atx_permits:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: atx-permits-dw-prod
+      dataset: benny_dev
+      location: US
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive
+      maximum_bytes_billed: 5368709120 # 5 GiB per query safety cap
+
+    prod:
+      type: bigquery
+      # In GitHub Actions, google-github-actions/auth sets ADC / GOOGLE_APPLICATION_CREDENTIALS,
+      # which `method: oauth` picks up automatically for both WIF and SA JSON credentials.
+      method: oauth
+      project: atx-permits-dw-prod
+      dataset: staging
+      location: US
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive
+      maximum_bytes_billed: 5368709120 # 5 GiB per query safety cap

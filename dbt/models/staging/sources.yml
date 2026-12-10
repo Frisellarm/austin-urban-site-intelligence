@@ -1,0 +1,73 @@
+version: 2
+
+sources:
+  - name: austin_open_data
+    description: >
+      Raw municipal permitting tables batch-loaded from City of Austin Open Data
+      (Socrata dataset 3syk-w9eu) via local Parquet files.
+    database: atx-permits-dw-prod
+    schema: raw
+    tables:
+      - name: austin_issued_permits
+        description: >
+          Issued construction permits (BLDS standard) extracted from Socrata endpoint
+          3syk-w9eu. Partitioned by _ingested_at (DAY) and clustered by permit_number,
+          issue_date.
+        config:
+          loaded_at_field: _ingested_at
+          freshness:
+            warn_after:
+              count: 30
+              period: hour
+            error_after:
+              count: 48
+              period: hour
+        columns:
+          - name: permit_number
+            description: Unique City of Austin permit identifier (primary key).
+          - name: permittype
+            description: Short permit type code (BP, EP, MP, PP, DS).
+          - name: permit_type_desc
+            description: Human-readable permit type description.
+          - name: work_class
+            description: Scope of work (e.g., New, Remodel, Irrigation, Addition).
+          - name: permit_class_mapped
+            description: High-level classification (Residential or Commercial).
+          - name: permit_class
+            description: Detailed permit classification string.
+          - name: applieddate
+            description: Date the permit application was submitted.
+          - name: issue_date
+            description: Date the permit was officially issued.
+          - name: statusdate
+            description: Date the permit's current status last changed (used with issue_date for incremental extraction).
+          - name: calendar_year_issued
+            description: Calendar year in which the permit was issued.
+          - name: expiresdate
+            description: Expiration date of the issued permit.
+          - name: status_current
+            description: Current lifecycle status (e.g., Final, Active, Expired, VOID).
+          - name: original_zip
+            description: ZIP code of the permitted site (string).
+          - name: council_district
+            description: Austin City Council District number (1-10), null for ETJ/unassigned.
+          - name: latitude
+            description: Site latitude (WGS84).
+          - name: longitude
+            description: Site longitude (WGS84).
+          - name: total_job_valuation
+            description: Declared total construction job valuation in USD.
+          - name: total_new_add_sqft
+            description: Total new or added building square footage.
+          - name: housing_units
+            description: Number of residential housing units associated with the permit.
+          - name: description
+            description: Free-text description of permitted work.
+          - name: socrata_updated_at
+            description: Socrata row-level :updated_at UTC watermark timestamp.
+          - name: _ingested_at
+            description: Pipeline extraction UTC timestamp added by ingest/load_permits.py.
+          - name: _batch_id
+            description: Unique batch run identifier (YYYYMMDDTHHMMSSZ_<hex>) for audit/rollback.
+          - name: _load_mode
+            description: Load mode that wrote the row (full_refresh, incremental, or backfill_window).

@@ -1,0 +1,59 @@
+unit_tests:
+  - name: test_mart_zip_permit_velocity_rolling_90d
+    model: mart_zip_permit_velocity
+    given:
+      - input: ref('stg_austin_permits')
+        rows:
+          - issue_date: "2026-01-15"
+            original_zip: "78704"
+            council_district: 9
+            permit_class_mapped: "Residential"
+            status_current: "Final"
+            approval_latency_days: 10
+            total_job_valuation: 100000.0
+            total_new_add_sqft: 1000.0
+            housing_units: 1
+          - issue_date: "2026-02-20"
+            original_zip: "78704"
+            council_district: 9
+            permit_class_mapped: "Residential"
+            status_current: "Active"
+            approval_latency_days: 20
+            total_job_valuation: 200000.0
+            total_new_add_sqft: 2000.0
+            housing_units: 2
+          - issue_date: "2026-03-10"
+            original_zip: "78704"
+            council_district: 9
+            permit_class_mapped: "Residential"
+            status_current: "Active"
+            approval_latency_days: 30
+            total_job_valuation: 300000.0
+            total_new_add_sqft: 3000.0
+            housing_units: 3
+    expect:
+      rows:
+        - velocity_id: "2026-01|78704|9|Residential"
+          permits_issued: 1
+          avg_approval_latency_days: 10.0
+          rolling_90d_permits_issued: 1
+          rolling_90d_avg_approval_latency_days: 10.0
+          rolling_90d_total_job_valuation: 100000.0
+          rolling_90d_total_housing_units: 1
+          is_trailing_90d_period: true
+        - velocity_id: "2026-02|78704|9|Residential"
+          permits_issued: 1
+          avg_approval_latency_days: 20.0
+          rolling_90d_permits_issued: 2
+          rolling_90d_avg_approval_latency_days: 15.0
+          rolling_90d_total_job_valuation: 300000.0
+          rolling_90d_total_housing_units: 3
+          is_trailing_90d_period: true
+        - velocity_id: "2026-03|78704|9|Residential"
+          permits_issued: 1
+          avg_approval_latency_days: 30.0
+          rolling_90d_permits_issued: 3
+          rolling_90d_avg_approval_latency_days: 20.0
+          rolling_90d_total_job_valuation: 600000.0
+          rolling_90d_total_housing_units: 6
+          is_trailing_90d_period: true

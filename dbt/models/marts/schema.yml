@@ -1,0 +1,60 @@
+version: 2
+
+models:
+  - name: mart_zip_permit_velocity
+    description: >
+      Lightweight BI mart summarizing monthly and rolling 90-day (~3-month) permit volume,
+      approval latency (mean, median, p90), construction valuation, square footage, and
+      housing units by Austin ZIP code, council district, and permit class.
+    columns:
+      - name: velocity_id
+        description: Deterministic composite surrogate key for the monthly ZIP/district/class grain.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: issue_month
+        description: Month of permit issuance (first day of month).
+        data_tests:
+          - not_null
+
+      - name: calendar_year
+        description: Calendar year of permit issuance.
+        data_tests:
+          - not_null
+
+      - name: original_zip
+        description: Standardized 5-digit Austin ZIP code.
+        data_tests:
+          - not_null
+
+      - name: council_district
+        description: Austin City Council District (1-10), NULL for ETJ/unassigned areas.
+
+      - name: council_district_label
+        description: BI-friendly district label ('District 1'..'District 10' or 'Unassigned / ETJ').
+        data_tests:
+          - not_null
+
+      - name: permit_class_mapped
+        description: Permit classification (Residential or Commercial).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Residential", "Commercial"]
+
+      - name: permits_issued
+        description: Total permits issued in the month for this slice.
+        data_tests:
+          - not_null
+
+      - name: rolling_90d_permits_issued
+        description: Rolling 3-month (~90-day) permit count for this ZIP/district/class slice.
+        data_tests:
+          - not_null
+
+      - name: is_trailing_90d_period
+        description: True for the latest 3 months present in the dataset.
+        data_tests:
+          - not_null

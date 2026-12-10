@@ -1,0 +1,70 @@
+version: 2
+
+models:
+  - name: stg_austin_permits
+    description: >
+      Deduplicated, typed, and cleaned issued construction permits for the City of Austin.
+      Partitioned monthly by issue_date and clustered by original_zip, permit_class_mapped,
+      and permittype.
+    columns:
+      - name: permit_number
+        description: Unique permit identifier (primary key).
+        data_tests:
+          - unique
+          - not_null
+
+      - name: permittype
+        description: Short permit type code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EP", "PP", "BP", "MP", "DS"]
+
+      - name: permit_class_mapped
+        description: Normalized permit class (Residential vs. Commercial).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Residential", "Commercial"]
+
+      - name: issue_date
+        description: Permit issuance date (month partition key).
+
+      - name: applieddate
+        description: Permit application submission date.
+
+      - name: approval_latency_days
+        description: >
+          Days elapsed from applieddate to issue_date (NULL when applieddate/issue_date
+          is missing or issue_date < applieddate).
+
+      - name: has_inverted_review_dates
+        description: True when source issue_date precedes applieddate.
+        data_tests:
+          - not_null
+
+      - name: original_zip
+        description: Standardized 5-digit site ZIP code.
+
+      - name: council_district
+        description: Austin City Council District (1-10), NULL for ETJ/unassigned areas.
+
+      - name: _ingested_at
+        description: UTC timestamp of the latest batch ingestion for this record.
+        data_tests:
+          - not_null
+
+      - name: _batch_id
+        description: Unique ingestion batch identifier for audit and rollback.
+        data_tests:
+          - not_null
+
+      - name: _load_mode
+        description: Ingestion load mode that produced the winning raw snapshot.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["full_refresh", "incremental", "backfill_window"]

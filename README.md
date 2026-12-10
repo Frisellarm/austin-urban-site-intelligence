@@ -1,0 +1,133 @@
+# Austin Permitting & Growth Bottleneck Engine
+
+An end-to-end, **$0.00/month** cloud analytics engineering pipeline tracking municipal construction permit volume, review/approval latency, permitted valuation, square footage, and housing unit growth across Austin ZIP codes and City Council districts.
+
+## Architecture
+
+```
+City of Austin Open Data (Socrata 3syk-w9eu)
+   │  Paginated SODA JSON API ($limit=50000, $order=:id)
+   ▼
+ingest/load_permits.py (uv + PEP 723, httpx + PyArrow)
+   │  Streams to Snappy Parquet -> BigQuery batch load (free, no insertAll)
+   ▼
+BigQuery: atx-permits-dw-prod.raw.austin_issued_permits
+   │  Partitioned by DAY(_ingested_at), clustered by (permit_number, issue_date)
+   ▼
+dbt: stg_austin_permits (incremental merge)
+   │  Writes to `staging` (prod) or `benny_dev` (dev)
+   │  Partitioned by MONTH(issue_date), clustered by (original_zip, permit_class_mapped, permittype)
+   ▼
+dbt: mart_zip_permit_velocity (table)
+   │  Writes to `marts` (prod) or `benny_dev` (dev)
+   │  Monthly + rolling 90-day (~3-month) latency, valuation & housing metrics (<10 MB)
+   ▼
+Public BI (Looker Studio / Evidence.dev)
+```
+
+## $0.00/Month Free-Tier Cost Controls
+
+Designed to operate strictly within BigQuery's Always-Free Tier (**10 GiB** active storage/month, **1 TiB** query processing/month) and custom daily quotas (**25 GiB/day** project-wide, **10 GiB/day** per user):
+
+1. **Batch Loads Only:** `ingest/load_permits.py` streams pages into local Snappy Parquet and calls `bigquery.Client().load_table_from_file()`. BigQuery batch loads from files are free; streaming inserts (`insertAll`) are never used.
+2. **Incremental Ingestion & Partition Pruning:** Nightly runs extract only rows where `issue_date` or `statusdate` falls within the incremental watermark window (skipping Socrata `:updated_at` because City of Austin resets `:updated_at` across all ~2.4M rows on republish). `raw.austin_issued_permits` is partitioned by `DAY(_ingested_at)`, so `stg_austin_permits` scans only the last 15 days of ingested partitions during incremental `merge` runs.
+3. **Month Partitioning + Clustering:** `stg_austin_permits` partitions `issue_date` by `MONTH` (supporting historical permits back to 1921 without exceeding BigQuery's 10,000-partition limit) and clusters by `original_zip`, `permit_class_mapped`, and `permittype`.
+4. **Per-Query Byte Caps:** `dbt/profiles.yml.example` enforces `maximum_bytes_billed: 5368709120` (5 GiB) per query.
+5. **Lightweight BI Marts:** `mart_zip_permit_velocity` pre-aggregates ~2.4M permits down to monthly `(issue_month, original_zip, council_district, permit_class_mapped)` slices (~a few MBs) so dashboards never scan `raw` or `staging`.
+6. **Zero-Cost Compute:** Orchestrated via GitHub Actions cron on `ubuntu-latest` (free for public repositories).
+
+## Repository Structure
+
+```text
+.
+├── .github/workflows/nightly_pipeline.yml  # Nightly cron + manual full-refresh workflow
+├── ingest/
+│   ├── config.yml                          # Declarative Socrata, BQ & watermark config
+│   └── load_permits.py                     # PEP 723 uv script: Socrata -> Parquet -> BigQuery
+├── dbt/
+│   ├── dbt_project.yml
+│   ├── profiles.yml.example                # Copy to dbt/profiles.yml for local runs
+│   ├── macros/
+│   │   └── generate_schema_name.sql        # Routes prod -> staging/marts, dev -> benny_dev
+│   └── models/
+│       ├── staging/
+│       │   ├── sources.yml                 # raw.austin_issued_permits + freshness checks
+│       │   ├── stg_austin_permits.sql      # Deduplicated, typed, cleaned staging table
+│       │   ├── schema.yml                  # Schema tests (unique, not_null, accepted_values)
+│       │   └── stg_austin_permits_test.yml # dbt unit tests
+│       └── marts/
+│           ├── mart_zip_permit_velocity.sql      # ZIP & council district rolling 90d mart
+│           ├── schema.yml                        # Mart schema tests
+│           └── mart_zip_permit_velocity_test.yml # dbt unit tests
+└── README.md
+```
+
+## Local Setup
+
+### Prerequisites
+- [`uv`](https://docs.astral.sh/uv/) installed (`uv --version`)
+- Google Cloud SDK (`gcloud`) authenticated with Application Default Credentials:
+  ```bash
+  gcloud auth application-default login
+  gcloud config set project atx-permits-dw-prod
+  ```
+- Optional: Socrata App Token (`SOCRATA_APP_TOKEN`) to prevent API throttling during full backfills.
+
+### 1. Test Socrata Extraction Locally (No BigQuery Write)
+
+```bash
+uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 1000 --output-parquet /tmp/sample_permits.parquet
+```
+
+### 2. Run Ingestion Against BigQuery
+
+Settings live in `ingest/config.yml` (Socrata endpoint, `$select` fields, BigQuery target, and watermark policy). Every loaded row includes bronze watermark/lineage columns (`socrata_updated_at`, `_ingested_at`, `_batch_id`, `_load_mode`), and incremental runs automatically query `GREATEST(MAX(issue_date), MAX(statusdate))` from `raw.austin_issued_permits` (with a 7-day safety overlap and 14-day fallback).
+
+```bash
+# Initial historical backfill (~2.4M rows, truncates raw.austin_issued_permits)
+export SOCRATA_APP_TOKEN="your_socrata_app_token"
+uv run ingest/load_permits.py --full-refresh
+
+# Stateful incremental mode (uses BigQuery high watermark in ingest/config.yml)
+uv run ingest/load_permits.py
+
+# Replay / batch-update a specific historical window
+uv run ingest/load_permits.py --since 2026-10-01 --until 2026-11-01
+```
+
+### 3. Run dbt (`benny_dev` sandbox vs. `prod`)
+
+Copy the example profile and keep `dbt/profiles.yml` untracked (it is listed in `.gitignore`):
+
+```bash
+cp dbt/profiles.yml.example dbt/profiles.yml
+```
+
+Run against the isolated developer sandbox (`benny_dev`):
+
+```bash
+cd dbt
+uvx --from dbt-core --with dbt-bigquery dbt compile --target dev
+uvx --from dbt-core --with dbt-bigquery dbt build --target dev
+```
+
+Run against production (`staging` and `marts`):
+
+```bash
+cd dbt
+uvx --from dbt-core --with dbt-bigquery dbt source freshness --target prod
+uvx --from dbt-core --with dbt-bigquery dbt build --target prod
+```
+
+> **Note:** `macros/generate_schema_name.sql` routes `prod` models directly into `staging` and `marts`, while `dev` writes all models into `benny_dev` so collaborator experiments never affect production tables.
+
+## GitHub Actions Configuration
+
+In your GitHub repository **Settings → Secrets and variables → Actions**, add:
+
+| Secret | Required | Description |
+| --- | --- | --- |
+| `GCP_SA_KEY` | Yes (unless switching to WIF) | Service account JSON key for `github-dbt-runner@atx-permits-dw-prod.iam.gserviceaccount.com` |
+| `SOCRATA_APP_TOKEN` | Recommended | City of Austin Socrata App Token to avoid rate limits during full backfills |
+
+For initial seeding after pushing to GitHub, trigger **Actions → Austin Permits Nightly Pipeline → Run workflow** with `full_refresh: true`. Subsequent nightly runs execute incrementally at `07:00 UTC`.

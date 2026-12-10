@@ -1,0 +1,91 @@
+name: Austin Permits Nightly Pipeline
+
+on:
+  schedule:
+    # 07:00 UTC daily (01:00 CST / 02:00 CDT Austin time)
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: "Run full historical backfill (WRITE_TRUNCATE raw + dbt --full-refresh)"
+        required: false
+        default: false
+        type: boolean
+      since:
+        description: "Optional replay start ISO date/timestamp (e.g. 2026-10-01)"
+        required: false
+        default: ""
+        type: string
+      until:
+        description: "Optional replay end ISO date/timestamp (e.g. 2026-11-01)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: austin-permits-pipeline
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: atx-permits-dw-prod
+  DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+
+jobs:
+  ingest-and-transform:
+    name: Socrata Ingest + dbt Build (prod)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          # Option A (default): Service Account JSON stored in repo secret GCP_SA_KEY
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          # Option B (recommended for keyless auth): Replace credentials_json above with WIF:
+          # workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          # service_account: github-dbt-runner@atx-permits-dw-prod.iam.gserviceaccount.com
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Extract Socrata 3syk-w9eu to BigQuery (batch Parquet load)
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: |
+          if [ "${{ inputs.full_refresh }}" = "true" ]; then
+            uv run ingest/load_permits.py --full-refresh
+          elif [ -n "${{ inputs.since }}" ]; then
+            ARGS=(--since "${{ inputs.since }}")
+            if [ -n "${{ inputs.until }}" ]; then
+              ARGS+=(--until "${{ inputs.until }}")
+            fi
+            uv run ingest/load_permits.py "${ARGS[@]}"
+          else
+            uv run ingest/load_permits.py
+          fi
+
+      - name: Prepare dbt profile
+        run: cp dbt/profiles.yml.example dbt/profiles.yml
+
+      - name: Check dbt source freshness
+        working-directory: dbt
+        run: uvx --from dbt-core --with dbt-bigquery dbt source freshness --target prod
+
+      - name: Run dbt build (prod)
+        working-directory: dbt
+        run: |
+          if [ "${{ inputs.full_refresh }}" = "true" ]; then
+            uvx --from dbt-core --with dbt-bigquery dbt build --target prod --full-refresh
+          else
+            uvx --from dbt-core --with dbt-bigquery dbt build --target prod
+          fi
