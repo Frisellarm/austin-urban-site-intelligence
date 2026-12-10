@@ -72,3 +72,152 @@ sources:
             description: Unique batch run identifier (YYYYMMDDTHHMMSSZ_<hex>) for audit/rollback.
           - name: _load_mode
             description: Load mode that wrote the row (full_refresh, incremental, or backfill_window).
+
+  - name: austin_enrichments
+    description: >
+      Free public spatial and economic enrichment datasets batch-loaded into BigQuery
+      by ingest/load_enrichments.py (TxDOT AADT traffic, Austin Zoning Cases, Census ZBP).
+    database: "{{ env_var('GCP_PROJECT_ID', 'atx-permits-dw-prod') }}"
+    schema: "{{ env_var('BQ_RAW_DATASET', 'raw') }}"
+    tables:
+      - name: austin_txdot_aadt
+        description: TxDOT Annual Average Daily Traffic road segments in the Austin Metro bounding box.
+        config:
+          loaded_at_field: _ingested_at
+          freshness:
+            warn_after:
+              count: 168
+              period: hour
+        columns:
+          - name: object_id
+            description: ArcGIS OBJECTID for the TxDOT AADT road segment.
+          - name: gid
+            description: TxDOT geographic segment identifier.
+          - name: route_name
+            description: TxDOT route identifier (e.g., IH0035, US0183, LP0001).
+          - name: route_prefix
+            description: Route class prefix (IH, US, SH, LP, FM, CR, SL, etc.).
+          - name: route_number
+            description: Route number component.
+          - name: roadbed_type
+            description: TxDOT roadbed code.
+          - name: aadt_cur
+            description: Current Annual Average Daily Traffic (vehicles per day).
+          - name: system_class
+            description: TxDOT highway system classification (On vs Off system).
+          - name: ext_date
+            description: TxDOT extract date string.
+          - name: shape_length
+            description: Segment length in meters.
+          - name: latitude
+            description: Segment midpoint latitude (WGS84).
+          - name: longitude
+            description: Segment midpoint longitude (WGS84).
+          - name: _ingested_at
+            description: UTC batch ingestion timestamp.
+          - name: _batch_id
+            description: Unique ingestion batch identifier.
+          - name: _load_mode
+            description: Ingestion load mode.
+
+      - name: austin_zoning_cases
+        description: City of Austin Zoning Cases (Socrata edir-dcnf).
+        config:
+          loaded_at_field: _ingested_at
+          freshness:
+            warn_after:
+              count: 48
+              period: hour
+        columns:
+          - name: folderrsn
+            description: Austin AMANDA folder RSN primary identifier.
+          - name: case_number
+            description: Municipal zoning case number (e.g., C14-2024-0001).
+          - name: permit_number
+            description: Associated zoning permit number.
+          - name: case_name
+            description: Project or applicant case name.
+          - name: case_type
+            description: High-level case type.
+          - name: work_type
+            description: Zoning work type.
+          - name: sub_type
+            description: Case sub-type (e.g., Zoning/Rezoning).
+          - name: detailed_status
+            description: Current zoning case review status.
+          - name: existing_zoning
+            description: Pre-case zoning code.
+          - name: proposed_zoning
+            description: Requested or approved zoning code.
+          - name: existing_land_use
+            description: Pre-case land use code.
+          - name: proposed_land_use
+            description: Proposed land use code.
+          - name: site_address
+            description: Site street address string.
+          - name: zip_code
+            description: 5-digit ZIP code parsed from site_address.
+          - name: council_district
+            description: Austin City Council District (1-10).
+          - name: latitude
+            description: Site latitude (WGS84).
+          - name: longitude
+            description: Site longitude (WGS84).
+          - name: tcad_id
+            description: Travis Central Appraisal District parcel ID.
+          - name: application_start_date
+            description: Date the zoning application started.
+          - name: final_date
+            description: Final decision/closure date.
+          - name: status_date
+            description: Date of latest status update.
+          - name: data_portal_update
+            description: Austin Open Data portal update timestamp.
+          - name: _ingested_at
+            description: UTC batch ingestion timestamp.
+          - name: _batch_id
+            description: Unique ingestion batch identifier.
+          - name: _load_mode
+            description: Ingestion load mode.
+
+      - name: austin_census_zbp
+        description: US Census 2022 ZIP Code Business Patterns aggregated for Austin-metro ZIPs.
+        config:
+          loaded_at_field: _ingested_at
+        columns:
+          - name: zip_code
+            description: 5-digit US ZIP code.
+          - name: reference_year
+            description: Census Business Patterns reference year.
+          - name: city
+            description: USPS primary city name for the ZIP code.
+          - name: state_abbr
+            description: Two-letter state abbreviation (TX).
+          - name: county_name
+            description: Primary county name.
+          - name: total_establishments
+            description: Total business establishments across all NAICS sectors.
+          - name: total_employees
+            description: Total mid-March paid employees.
+          - name: annual_payroll_usd_thousands
+            description: Annual payroll in thousands of USD.
+          - name: restaurants_cafes_est
+            description: Restaurants and other eating places (NAICS 7225//).
+          - name: grocery_convenience_est
+            description: Grocery and convenience stores (NAICS 4451//).
+          - name: gas_stations_est
+            description: Gasoline stations (NAICS 4471//).
+          - name: retail_trade_est
+            description: Total retail trade establishments (NAICS 44---- + 45----).
+          - name: fitness_recreation_est
+            description: Other amusement, fitness, and recreation industries (NAICS 7139//).
+          - name: ambulatory_healthcare_est
+            description: Ambulatory health care services (NAICS 621///).
+          - name: accommodation_food_est
+            description: Accommodation and food services (NAICS 72----).
+          - name: _ingested_at
+            description: UTC batch ingestion timestamp.
+          - name: _batch_id
+            description: Unique ingestion batch identifier.
+          - name: _load_mode
+            description: Ingestion load mode.

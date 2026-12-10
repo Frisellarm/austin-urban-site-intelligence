@@ -94,3 +94,189 @@ models:
         description: True for the latest 3 months present in the dataset (convenience flag for BI KPI cards).
         data_tests:
           - not_null
+
+  - name: mart_ev_park_site_opportunities
+    description: >
+      Spatial ~1.1 km grid mart ranking Austin locations for EV park and commercial expansion
+      site selection by combining TxDOT corridor traffic (AADT), off-highway stretch buffers,
+      trailing 24-month permitting momentum, mixed-use rezonings, and Census dining/fitness
+      amenities.
+    columns:
+      - name: grid_id
+        description: Unique ~1.1 km grid cell identifier formatted as 'lat|lon'.
+        data_tests:
+          - unique
+          - not_null
+      - name: grid_latitude
+        description: Grid cell center latitude rounded to 2 decimal places (WGS84).
+        data_tests:
+          - not_null
+      - name: grid_longitude
+        description: Grid cell center longitude rounded to 2 decimal places (WGS84).
+        data_tests:
+          - not_null
+      - name: primary_zip
+        description: Modal 5-digit Austin ZIP code within the grid cell.
+        data_tests:
+          - not_null
+      - name: primary_council_district
+        description: Modal Austin City Council District (1-10) within the grid cell.
+      - name: council_district_label
+        description: BI-friendly council district label ('District 1'..'District 10' or 'Unassigned / ETJ').
+        data_tests:
+          - not_null
+      - name: permits_24m
+        description: Total issued permits in the grid cell over the trailing 24 months.
+        data_tests:
+          - not_null
+      - name: permits_90d
+        description: Total issued permits in the grid cell over the trailing 90 days.
+        data_tests:
+          - not_null
+      - name: commercial_permits_24m
+        description: Commercial permits issued in the grid cell over the trailing 24 months.
+        data_tests:
+          - not_null
+      - name: commercial_finish_out_and_sign_permits_24m
+        description: Commercial finish-out, remodel, and sign permits issued over the trailing 24 months.
+      - name: new_housing_units_24m
+        description: Permitted residential housing units added in the grid cell over the trailing 24 months.
+      - name: commercial_valuation_24m
+        description: Total declared commercial job valuation (USD) over the trailing 24 months.
+      - name: total_new_add_sqft_24m
+        description: Total new or added building square footage over the trailing 24 months.
+      - name: median_commercial_latency_days
+        description: Median commercial permit approval latency in days within the grid cell.
+      - name: zoning_cases_within_1500m
+        description: Count of City of Austin zoning cases within 1,500 meters of the grid cell center.
+      - name: commercial_mixed_use_rezonings_within_1500m
+        description: Count of commercial or mixed-use zoning cases within 1,500 meters.
+      - name: active_zoning_cases_within_1500m
+        description: Count of currently active/in-review zoning cases within 1,500 meters.
+      - name: nearest_corridor_route
+        description: Route name of the closest TxDOT AADT road segment.
+      - name: nearest_corridor_aadt
+        description: Annual Average Daily Traffic (vehicles/day) of the closest TxDOT segment.
+      - name: nearest_corridor_distance_meters
+        description: Distance in meters to the closest TxDOT AADT road segment.
+      - name: max_aadt_within_2km
+        description: Highest TxDOT AADT (vehicles/day) on any corridor within 2 km of the cell.
+        data_tests:
+          - not_null
+      - name: nearest_major_corridor_route
+        description: Route name of the nearest major high-traffic corridor (AADT >= 25,000).
+      - name: nearest_major_corridor_aadt
+        description: Annual Average Daily Traffic on the nearest major corridor (AADT >= 25,000).
+      - name: distance_to_major_corridor_meters
+        description: Distance in meters to the nearest major corridor (AADT >= 25,000).
+      - name: is_off_highway_stretch_sweet_spot
+        description: True when a major corridor (>= 25,000 AADT) lies 250m-1,800m away (near highway traffic without sitting inside congestion).
+        data_tests:
+          - not_null
+      - name: zip_total_establishments
+        description: Total Census ZBP business establishments in primary_zip.
+      - name: zip_restaurants_cafes_est
+        description: Restaurants and cafes (NAICS 7225//) in primary_zip.
+      - name: zip_grocery_convenience_est
+        description: Grocery and convenience stores (NAICS 4451//) in primary_zip.
+      - name: zip_gas_stations_est
+        description: Gasoline stations (NAICS 4471//) in primary_zip.
+      - name: zip_fitness_recreation_est
+        description: Fitness and recreation businesses (NAICS 7139//) in primary_zip.
+      - name: zip_stretch_and_dine_amenities_est
+        description: Combined restaurants/cafes, grocery/convenience, and fitness/recreation establishments in primary_zip.
+      - name: ev_park_opportunity_score
+        description: Composite 0-100 score weighting corridor traffic (30%), off-highway buffer (20%), permit growth (25%), commercial/mixed-use zoning (15%), and stretch amenities (10%).
+        data_tests:
+          - not_null
+      - name: site_tier
+        description: Categorical site recommendation tier based on ev_park_opportunity_score.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Prime EV Park Candidate", "High Potential", "Emerging Corridor", "Monitor"]
+
+  - name: mart_zip_business_growth
+    description: >
+      ZIP-level business expansion scorecard combining 24-month permitting velocity and
+      review latency with City of Austin zoning momentum, TxDOT highway traffic exposure,
+      and US Census ZIP Business Patterns.
+    columns:
+      - name: zip_code
+        description: Standardized 5-digit Austin ZIP code (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: city
+        description: Primary USPS city name for the ZIP code.
+        data_tests:
+          - not_null
+      - name: county_name
+        description: Primary county name from Census ZBP.
+      - name: primary_council_district
+        description: Modal Austin City Council District (1-10) in the ZIP code.
+      - name: council_district_label
+        description: BI-friendly district label ('District 1'..'District 10' or 'Unassigned / ETJ').
+        data_tests:
+          - not_null
+      - name: centroid_latitude
+        description: Mean latitude of recent permitted sites in the ZIP code.
+      - name: centroid_longitude
+        description: Mean longitude of recent permitted sites in the ZIP code.
+      - name: permits_24m
+        description: Total permits issued in the ZIP code over the trailing 24 months.
+        data_tests:
+          - not_null
+      - name: permits_12m
+        description: Total permits issued in the ZIP code over the trailing 12 months.
+        data_tests:
+          - not_null
+      - name: commercial_permits_24m
+        description: Commercial permits issued in the ZIP code over the trailing 24 months.
+        data_tests:
+          - not_null
+      - name: commercial_finish_out_and_sign_permits_24m
+        description: Commercial finish-out, remodel, and sign permits issued over the trailing 24 months.
+      - name: new_housing_units_24m
+        description: Permitted residential housing units added in the ZIP code over the trailing 24 months.
+      - name: commercial_valuation_24m
+        description: Total declared commercial job valuation (USD) over the trailing 24 months.
+      - name: total_new_add_sqft_24m
+        description: Total new or added building square footage over the trailing 24 months.
+      - name: median_commercial_latency_days
+        description: Median commercial permit approval latency in days for the ZIP code.
+      - name: total_zoning_cases
+        description: Total City of Austin zoning cases mapped to the ZIP code.
+      - name: commercial_mixed_use_rezonings
+        description: Commercial or mixed-use rezoning cases mapped to the ZIP code.
+      - name: active_zoning_cases
+        description: Currently active/in-review zoning cases in the ZIP code.
+      - name: max_aadt_within_5km
+        description: Highest TxDOT AADT (vehicles/day) within 5 km of the ZIP centroid.
+      - name: avg_major_corridor_aadt_within_5km
+        description: Mean AADT across major corridors (>= 25,000 AADT) within 5 km of the ZIP centroid.
+      - name: total_establishments
+        description: Total Census ZBP business establishments in the ZIP code.
+      - name: total_employees
+        description: Total paid employees in the ZIP code (Census ZBP).
+      - name: annual_payroll_usd_thousands
+        description: Annual payroll in thousands of USD (Census ZBP).
+      - name: restaurants_cafes_est
+        description: Restaurants and cafes (NAICS 7225//) in the ZIP code.
+      - name: grocery_convenience_est
+        description: Grocery and convenience stores (NAICS 4451//) in the ZIP code.
+      - name: gas_stations_est
+        description: Gasoline stations (NAICS 4471//) in the ZIP code.
+      - name: retail_trade_est
+        description: Total retail trade establishments (NAICS 44---- + 45----) in the ZIP code.
+      - name: fitness_recreation_est
+        description: Fitness and recreation businesses (NAICS 7139//) in the ZIP code.
+      - name: ambulatory_healthcare_est
+        description: Ambulatory healthcare businesses (NAICS 621///) in the ZIP code.
+      - name: accommodation_food_est
+        description: Accommodation and food services establishments (NAICS 72----) in the ZIP code.
+      - name: stretch_and_dine_amenities_est
+        description: Combined restaurants/cafes, grocery/convenience, and fitness/recreation count in the ZIP code.
+      - name: housing_units_per_100_businesses
+        description: Ratio of trailing 24-month new housing units per 100 existing businesses (signals underserved growth).

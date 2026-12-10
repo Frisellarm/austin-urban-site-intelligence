@@ -1,0 +1,57 @@
+unit_tests:
+  - name: test_mart_zip_business_growth_join
+    model: mart_zip_business_growth
+    given:
+      - input: ref('stg_austin_permits')
+        rows:
+          - permit_number: "P1"
+            issue_date: "2026-11-10"
+            permit_class_mapped: "Commercial"
+            permit_class: "C-1001 Commercial Finish Out"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 14
+            total_job_valuation: 400000.0
+            total_new_add_sqft: 2000.0
+            housing_units: 10
+            latitude: 30.25
+            longitude: -97.75
+      - input: ref('stg_austin_zoning_cases')
+        rows:
+          - folder_rsn: "Z1"
+            zip_code: "78704"
+            is_commercial_or_mixed_use_rezoning: true
+            is_active_zoning_case: true
+      - input: ref('stg_austin_txdot_aadt')
+        rows:
+          - aadt_current: 165000
+            is_major_corridor: true
+            latitude: 30.25
+            longitude: -97.74
+      - input: ref('stg_austin_census_zbp')
+        rows:
+          - zip_code: "78704"
+            city: "AUSTIN"
+            county_name: "TRAVIS"
+            total_establishments: 2000
+            total_employees: 30000
+            annual_payroll_usd_thousands: 1500000
+            restaurants_cafes_est: 200
+            grocery_convenience_est: 15
+            gas_stations_est: 10
+            retail_trade_est: 250
+            fitness_recreation_est: 30
+            ambulatory_healthcare_est: 80
+            accommodation_food_est: 220
+            stretch_and_dine_amenities_est: 245
+    expect:
+      rows:
+        - zip_code: "78704"
+          permits_24m: 1
+          commercial_permits_24m: 1
+          new_housing_units_24m: 10
+          commercial_mixed_use_rezonings: 1
+          max_aadt_within_5km: 165000
+          total_establishments: 2000
+          stretch_and_dine_amenities_est: 245
+          housing_units_per_100_businesses: 0.5

@@ -49,3 +49,59 @@ watermark:
   table_scan_partition_days: 60
   overlap_days: 7
   default_lookback_days: 14
+
+enrichments:
+  txdot_aadt:
+    endpoint: "https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_AADT/FeatureServer/0/query"
+    table: "austin_txdot_aadt"
+    # Austin metro bounding box (min_lon, min_lat, max_lon, max_lat)
+    bbox: "-97.95,30.10,-97.55,30.52"
+    page_size: 2000
+    clustering_fields:
+      - route_prefix
+      - route_name
+
+  zoning_cases:
+    dataset_id: "edir-dcnf"
+    endpoint: "https://data.austintexas.gov/resource/edir-dcnf.json"
+    table: "austin_zoning_cases"
+    page_size: 50000
+    order_by: ":id"
+    select_fields:
+      - folderrsn
+      - case_number
+      - permit_number
+      - case_name
+      - case_type
+      - work_type
+      - sub_type
+      - detailed_status
+      - existing_zoning
+      - proposed_zoning
+      - existing_land_use
+      - proposed_land_use
+      - site_address
+      - council_district
+      - latitude
+      - longitude
+      - tcad_id
+      - application_start_date
+      - final_date
+      - status_date
+      - data_portal_update
+    clustering_fields:
+      - council_district
+      - detailed_status
+
+  census_zbp:
+    totals_url: "https://www2.census.gov/programs-surveys/cbp/datasets/2022/zbp22totals.zip"
+    detail_url: "https://www2.census.gov/programs-surveys/cbp/datasets/2022/zbp22detail.zip"
+    table: "austin_census_zbp"
+    state_abbr: "TX"
+    zip_prefixes:
+      - "786"
+      - "787"
+    reference_year: 2022
+    clustering_fields:
+      - zip_code
+

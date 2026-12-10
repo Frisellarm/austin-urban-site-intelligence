@@ -42,8 +42,9 @@ Designed to operate strictly within BigQuery's Always-Free Tier (**10 GiB** acti
 .
 ├── .github/workflows/nightly_pipeline.yml  # Nightly cron + manual full-refresh workflow
 ├── ingest/
-│   ├── config.yml                          # Declarative Socrata, BQ & watermark config
-│   └── load_permits.py                     # PEP 723 uv script: Socrata -> Parquet -> BigQuery
+│   ├── config.yml                          # Declarative Socrata, BQ, enrichment & watermark config
+│   ├── load_permits.py                     # PEP 723 uv script: Socrata permits -> Parquet -> BigQuery
+│   └── load_enrichments.py                 # PEP 723 uv script: TxDOT AADT, Zoning Cases & Census ZBP
 ├── dbt/
 │   ├── dbt_project.yml
 │   ├── profiles.yml.example                # Copy to dbt/profiles.yml for local runs
@@ -51,14 +52,21 @@ Designed to operate strictly within BigQuery's Always-Free Tier (**10 GiB** acti
 │   │   └── generate_schema_name.sql        # Routes prod -> staging/marts, dev -> benny_dev
 │   └── models/
 │       ├── staging/
-│       │   ├── sources.yml                 # raw.austin_issued_permits + freshness checks
-│       │   ├── stg_austin_permits.sql      # Deduplicated, typed, cleaned staging table
-│       │   ├── schema.yml                  # Schema tests (unique, not_null, accepted_values)
+│       │   ├── sources.yml                 # raw.austin_issued_permits + enrichment sources
+│       │   ├── stg_austin_permits.sql      # Deduplicated, typed, snake_case permits
+│       │   ├── stg_austin_txdot_aadt.sql   # Cleaned TxDOT AADT traffic corridors
+│       │   ├── stg_austin_zoning_cases.sql # Cleaned City of Austin zoning/rezoning cases
+│       │   ├── stg_austin_census_zbp.sql   # Cleaned Census 2022 ZIP Business Patterns
+│       │   ├── schema.yml                  # Schema tests & full column descriptions
 │       │   └── stg_austin_permits_test.yml # dbt unit tests
 │       └── marts/
-│           ├── mart_zip_permit_velocity.sql      # ZIP & council district rolling 90d mart
-│           ├── schema.yml                        # Mart schema tests
-│           └── mart_zip_permit_velocity_test.yml # dbt unit tests
+│           ├── mart_zip_permit_velocity.sql          # Monthly & rolling 90d permit velocity mart
+│           ├── mart_zip_business_growth.sql          # ZIP-level commercial expansion scorecard
+│           ├── mart_ev_park_site_opportunities.sql   # ~1.1 km grid EV park site ranking mart
+│           ├── schema.yml                            # Mart schema tests & full column descriptions
+│           ├── mart_zip_permit_velocity_test.yml
+│           ├── mart_zip_business_growth_test.yml
+│           └── mart_ev_park_site_opportunities_test.yml
 └── README.md
 ```
 
@@ -93,6 +101,9 @@ uv run ingest/load_permits.py
 
 # Replay / batch-update a specific historical window
 uv run ingest/load_permits.py --since 2026-10-01 --until 2026-11-01
+
+# Load TxDOT AADT traffic, Austin Zoning Cases, and Census 2022 Business Patterns
+uv run ingest/load_enrichments.py
 ```
 
 ### 3. Run dbt (`benny_dev` sandbox vs. `prod`)

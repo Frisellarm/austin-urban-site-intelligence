@@ -110,3 +110,188 @@ models:
           - accepted_values:
               arguments:
                 values: ["full_refresh", "incremental", "backfill_window"]
+
+  - name: stg_austin_txdot_aadt
+    description: >
+      Cleaned TxDOT Annual Average Daily Traffic (AADT) road segments across the Austin
+      metro bounding box with standardized snake_case columns and corridor flags.
+    columns:
+      - name: object_id
+        description: Primary ArcGIS object identifier for the road segment.
+        data_tests:
+          - unique
+          - not_null
+      - name: gid
+        description: TxDOT geographic segment identifier.
+      - name: route_name
+        description: TxDOT route code (e.g., IH0035, US0183, LP0001).
+      - name: route_prefix
+        description: Route classification prefix (IH, US, SH, LP, FM, CR, SL).
+      - name: route_number
+        description: Route number component.
+      - name: roadbed_type
+        description: TxDOT roadbed direction/type code.
+      - name: aadt_current
+        description: Annual Average Daily Traffic count in vehicles per day.
+      - name: system_class
+        description: TxDOT system classification (On vs. Off state highway system).
+      - name: extract_date
+        description: Source TxDOT extract date string.
+      - name: shape_length_meters
+        description: Length of the road segment in meters.
+      - name: latitude
+        description: Segment midpoint latitude (WGS84, validated to Austin metro bounds).
+      - name: longitude
+        description: Segment midpoint longitude (WGS84, validated to Austin metro bounds).
+      - name: is_major_corridor
+        description: True when aadt_current is at least 25,000 vehicles per day.
+        data_tests:
+          - not_null
+      - name: is_highway_system
+        description: True when route_prefix is IH, US, SH, LP, or SL.
+        data_tests:
+          - not_null
+      - name: _ingested_at
+        description: UTC batch ingestion timestamp.
+        data_tests:
+          - not_null
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+        data_tests:
+          - not_null
+      - name: _load_mode
+        description: Ingestion load mode.
+        data_tests:
+          - not_null
+
+  - name: stg_austin_zoning_cases
+    description: >
+      Cleaned City of Austin Zoning Cases (Socrata edir-dcnf) with commercial/mixed-use
+      rezoning flags and parsed 5-digit ZIP codes.
+    columns:
+      - name: folder_rsn
+        description: Unique City of Austin AMANDA folder RSN identifier.
+        data_tests:
+          - unique
+          - not_null
+      - name: case_number
+        description: Municipal zoning case number (e.g., C14-2024-0001).
+      - name: permit_number
+        description: Associated municipal zoning permit number.
+      - name: case_name
+        description: Project or applicant case name.
+      - name: case_type
+        description: High-level zoning case type.
+      - name: work_type
+        description: Zoning work type.
+      - name: sub_type
+        description: Zoning case sub-type (e.g., Zoning/Rezoning).
+      - name: detailed_status
+        description: Current review status of the zoning case.
+      - name: existing_zoning
+        description: Zoning classification prior to the application.
+      - name: proposed_zoning
+        description: Requested or approved zoning classification.
+      - name: existing_land_use
+        description: Land use classification prior to the application.
+      - name: proposed_land_use
+        description: Proposed land use classification.
+      - name: is_commercial_or_mixed_use_rezoning
+        description: True when proposed_zoning or proposed_land_use indicates commercial/mixed-use development.
+        data_tests:
+          - not_null
+      - name: is_active_zoning_case
+        description: True when detailed_status is still active/in-review rather than closed or withdrawn.
+        data_tests:
+          - not_null
+      - name: site_address
+        description: Normalized site address string.
+      - name: zip_code
+        description: 5-digit ZIP code extracted from site_address.
+      - name: council_district
+        description: Austin City Council District (1-10), or NULL if unassigned.
+      - name: latitude
+        description: Validated WGS84 site latitude.
+      - name: longitude
+        description: Validated WGS84 site longitude.
+      - name: tcad_id
+        description: Travis Central Appraisal District parcel identifier.
+      - name: application_start_date
+        description: Date the zoning case was submitted.
+      - name: final_date
+        description: Final decision or closure date.
+      - name: status_date
+        description: Date of the latest case status update.
+      - name: data_portal_update
+        description: Austin Open Data portal update timestamp.
+      - name: _ingested_at
+        description: UTC batch ingestion timestamp.
+        data_tests:
+          - not_null
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+        data_tests:
+          - not_null
+      - name: _load_mode
+        description: Ingestion load mode.
+        data_tests:
+          - not_null
+
+  - name: stg_austin_census_zbp
+    description: >
+      Cleaned US Census 2022 ZIP Code Business Patterns for Austin-metro ZIP codes,
+      including stretch-and-dine amenity establishment counts.
+    columns:
+      - name: zip_code
+        description: 5-digit Austin-metro ZIP code (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: reference_year
+        description: Census Business Patterns reference year.
+        data_tests:
+          - not_null
+      - name: city
+        description: Primary USPS city name for the ZIP code.
+      - name: state_abbr
+        description: Two-letter state abbreviation (TX).
+      - name: county_name
+        description: Primary county name (e.g., TRAVIS, WILLIAMSON, HAYS).
+      - name: total_establishments
+        description: Total business establishments across all NAICS sectors.
+        data_tests:
+          - not_null
+      - name: total_employees
+        description: Total paid employees in the ZIP code.
+      - name: annual_payroll_usd_thousands
+        description: Total annual payroll in thousands of USD.
+      - name: restaurants_cafes_est
+        description: Count of restaurants and cafes (NAICS 7225//).
+      - name: grocery_convenience_est
+        description: Count of grocery and convenience stores (NAICS 4451//).
+      - name: gas_stations_est
+        description: Count of gasoline stations (NAICS 4471//).
+      - name: retail_trade_est
+        description: Count of retail trade establishments (NAICS 44---- + 45----).
+      - name: fitness_recreation_est
+        description: Count of fitness and recreation establishments (NAICS 7139//).
+      - name: ambulatory_healthcare_est
+        description: Count of ambulatory healthcare establishments (NAICS 621///).
+      - name: accommodation_food_est
+        description: Count of accommodation and food services establishments (NAICS 72----).
+      - name: stretch_and_dine_amenities_est
+        description: Sum of restaurants/cafes, grocery/convenience, and fitness/recreation establishments.
+        data_tests:
+          - not_null
+      - name: _ingested_at
+        description: UTC batch ingestion timestamp.
+        data_tests:
+          - not_null
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+        data_tests:
+          - not_null
+      - name: _load_mode
+        description: Ingestion load mode.
+        data_tests:
+          - not_null

@@ -29,6 +29,11 @@ on:
         required: false
         default: ""
         type: string
+      skip_enrichments:
+        description: "Skip refreshing TxDOT AADT, Zoning Cases, and Census ZBP enrichments"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -87,6 +92,12 @@ jobs:
           else
             uv run ingest/load_permits.py
           fi
+
+      - name: Load traffic, zoning, and Census business enrichments to BigQuery
+        if: ${{ inputs.skip_enrichments != true }}
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: uv run ingest/load_enrichments.py
 
       - name: Prepare dbt profile
         run: cp dbt/profiles.yml.example dbt/profiles.yml
