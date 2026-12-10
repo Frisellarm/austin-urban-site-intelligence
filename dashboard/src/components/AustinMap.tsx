@@ -17,6 +17,7 @@ interface AustinMapProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   heightClass?: string;
+  isVisible?: boolean;
 }
 
 export function AustinMap({
@@ -24,6 +25,7 @@ export function AustinMap({
   selectedId,
   onSelect,
   heightClass = "h-[380px]",
+  isVisible = true,
 }: AustinMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -46,12 +48,30 @@ export function AustinMap({
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
+    const el = containerRef.current;
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    observer.observe(el);
+
     return () => {
+      observer.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isVisible || !mapRef.current) return;
+    const map = mapRef.current;
+    const rafId = requestAnimationFrame(() => map.invalidateSize({ animate: false }));
+    const timerId = window.setTimeout(() => map.invalidateSize({ animate: false }), 120);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [isVisible, points]);
 
   useEffect(() => {
     const group = layerGroupRef.current;

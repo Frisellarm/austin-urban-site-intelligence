@@ -66,6 +66,7 @@ export function App() {
   const [velocity, setVelocity] = useState<ZipPermitVelocity[]>([]);
   const [metadata, setMetadata] = useState<ExportMetadata | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<number>(0);
 
   // Cross-filter state for EV Park view
   const [selectedZip, setSelectedZip] = useState<string | null>(null);
@@ -366,7 +367,7 @@ export function App() {
         </div>
       </Flex>
 
-      <TabGroup>
+      <TabGroup index={activeTab} onIndexChange={setActiveTab}>
         <TabList variant="solid" color="emerald">
           <Tab icon={Zap}>EV Park Site Finder</Tab>
           <Tab icon={Building2}>Permitting Bottlenecks &amp; Growth</Tab>
@@ -452,6 +453,7 @@ export function App() {
                   points={evMapPoints}
                   selectedId={selectedGridId}
                   onSelect={(id) => setSelectedGridId((cur) => (cur === id ? null : id))}
+                  isVisible={activeTab === 0}
                 />
               </Card>
 
@@ -661,9 +663,10 @@ export function App() {
               <Text className="mb-3">Green &lt;20d, Amber 20–34d, Red 35d+ median commercial approval latency.</Text>
               <AustinMap
                 points={growthMapPoints}
-                selectedId={null}
+                selectedId={zipSearch.trim() || null}
                 onSelect={(zip) => setZipSearch((cur) => (cur === zip ? "" : zip))}
                 heightClass="h-[320px]"
+                isVisible={activeTab === 1}
               />
             </Card>
 
