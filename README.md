@@ -67,6 +67,14 @@ Designed to operate strictly within BigQuery's Always-Free Tier (**10 GiB** acti
 │           ├── mart_zip_permit_velocity_test.yml
 │           ├── mart_zip_business_growth_test.yml
 │           └── mart_ev_park_site_opportunities_test.yml
+├── dashboard/
+│   ├── scripts/
+│   │   └── export_marts.py                 # Exports BigQuery marts -> static JSON (100 MB cap)
+│   ├── public/data/                        # Exported mart JSON snapshots (or sample preview)
+│   ├── src/
+│   │   ├── App.tsx                         # Tremor two-tab cross-filtered analytics dashboard
+│   │   └── components/AustinMap.tsx        # Keyless OpenStreetMap Leaflet map component
+│   └── package.json
 └── README.md
 ```
 
@@ -131,6 +139,42 @@ uvx --from dbt-core --with dbt-bigquery dbt build --target prod
 ```
 
 > **Note:** `macros/generate_schema_name.sql` routes `prod` models directly into `staging` and `marts`, while `dev` writes all models into `benny_dev` so collaborator experiments never affect production tables.
+
+### 4. Run the Local Tremor Dashboard
+
+The `dashboard/` app (`React 18` + `Tremor` + `Leaflet` over keyless OpenStreetMap tiles) reads static JSON exports from `dashboard/public/data/` so UI interactions incur **$0** BigQuery scans.
+
+```bash
+# 1. Export live BigQuery marts into dashboard/public/data/ (requires gcloud ADC or SA key)
+uv run dashboard/scripts/export_marts.py --target prod   # or --target dev for benny_dev
+
+# 2. Install frontend dependencies (first time only) and start Vite locally
+cd dashboard
+npm install
+npm run dev
+```
+
+Open **`http://localhost:5173`** in your browser to explore both tabs:
+- **EV Park Site Finder:** Top KPIs, interactive ~1.1 km grid Leaflet map, ZIP cross-filter summary table, and searchable site-level detail table.
+- **Permitting Bottlenecks & Growth:** Monthly velocity/latency chart, Council District cross-filter table, ZIP latency map, and ZIP business expansion table.
+
+To verify or preview the production static bundle locally:
+
+```bash
+cd dashboard
+npm run build
+npm run preview   # serves dist/ at http://localhost:4173
+```
+
+## Hosting Options ($0.00/month)
+
+| Host | Works with **Private** Repo? | Cost | Notes |
+| --- | --- | --- | --- |
+| **GitHub Pages** | **No** on GitHub Free (requires **GitHub Pro**, $4/mo; public repos are free) | $0 (public repo) / $4/mo (private repo) | Even on GitHub Pro, the published site URL is public (true private auth requires GitHub Enterprise). |
+| **Cloudflare Pages** | **Yes** | **$0/month** | Builds `dashboard/` (`npm run build`, output `dist`) directly from a private GitHub repo; optional Cloudflare Access login gate available free. |
+| **Netlify (Starter)** | **Yes** | **$0/month** | Builds `dashboard/` (`dist`) directly from a private GitHub repo. |
+
+> **Tip:** All secrets stay in GitHub Environment Secrets (never committed to Git). If you make this repository **public**, both **GitHub Pages** and **GitHub Actions** minutes become 100% free; if you keep it **private**, use **Cloudflare Pages** or **Netlify** for $0/month static hosting.
 
 ## GitHub Actions Configuration
 
