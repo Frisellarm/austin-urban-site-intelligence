@@ -84,6 +84,10 @@ unit_tests:
     expect:
       rows:
         - permit_number: "2026-000001 BP"
+          permit_type: "BP"
+          applied_date: "2026-01-01"
+          status_date: "2026-01-15"
+          expires_date: "2026-07-10"
           status_current: "Final"
           original_zip: "78704"
           council_district: 9
@@ -92,6 +96,10 @@ unit_tests:
           has_inverted_review_dates: false
           _batch_id: "20260116T060000Z_bbbb2222"
         - permit_number: "2026-000002 EP"
+          permit_type: "EP"
+          applied_date: "2026-02-10"
+          status_date: "2026-02-10"
+          expires_date: "2026-08-01"
           status_current: "Active"
           original_zip: "78701"
           council_district: null

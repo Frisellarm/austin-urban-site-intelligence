@@ -9,7 +9,7 @@
             "data_type": "date",
             "granularity": "month"
         },
-        cluster_by = ["original_zip", "permit_class_mapped", "permittype"]
+        cluster_by = ["original_zip", "permit_class_mapped", "permit_type"]
     )
 }}
 
@@ -71,16 +71,16 @@ deduplicated AS (
 cleaned AS (
     SELECT
         TRIM(permit_number) AS permit_number,
-        NULLIF(TRIM(permittype), '') AS permittype,
+        NULLIF(TRIM(permittype), '') AS permit_type,
         NULLIF(TRIM(permit_type_desc), '') AS permit_type_desc,
         NULLIF(TRIM(work_class), '') AS work_class,
         NULLIF(TRIM(permit_class_mapped), '') AS permit_class_mapped,
         NULLIF(TRIM(permit_class), '') AS permit_class,
-        applieddate,
+        applieddate AS applied_date,
         issue_date,
-        statusdate,
+        statusdate AS status_date,
         COALESCE(calendar_year_issued, EXTRACT(YEAR FROM issue_date)) AS calendar_year_issued,
-        expiresdate,
+        expiresdate AS expires_date,
         NULLIF(TRIM(status_current), '') AS status_current,
         REGEXP_EXTRACT(TRIM(original_zip), r'^(\d{5})') AS original_zip,
         CASE

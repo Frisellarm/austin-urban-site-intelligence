@@ -16,7 +16,7 @@ BigQuery: atx-permits-dw-prod.raw.austin_issued_permits
    ▼
 dbt: stg_austin_permits (incremental merge)
    │  Writes to `staging` (prod) or `benny_dev` (dev)
-   │  Partitioned by MONTH(issue_date), clustered by (original_zip, permit_class_mapped, permittype)
+   │  Partitioned by MONTH(issue_date), clustered by (original_zip, permit_class_mapped, permit_type)
    ▼
 dbt: mart_zip_permit_velocity (table)
    │  Writes to `marts` (prod) or `benny_dev` (dev)
@@ -31,7 +31,7 @@ Designed to operate strictly within BigQuery's Always-Free Tier (**10 GiB** acti
 
 1. **Batch Loads Only:** `ingest/load_permits.py` streams pages into local Snappy Parquet and calls `bigquery.Client().load_table_from_file()`. BigQuery batch loads from files are free; streaming inserts (`insertAll`) are never used.
 2. **Incremental Ingestion & Partition Pruning:** Nightly runs extract only rows where `issue_date` or `statusdate` falls within the incremental watermark window (skipping Socrata `:updated_at` because City of Austin resets `:updated_at` across all ~2.4M rows on republish). `raw.austin_issued_permits` is partitioned by `DAY(_ingested_at)`, so `stg_austin_permits` scans only the last 15 days of ingested partitions during incremental `merge` runs.
-3. **Month Partitioning + Clustering:** `stg_austin_permits` partitions `issue_date` by `MONTH` (supporting historical permits back to 1921 without exceeding BigQuery's 10,000-partition limit) and clusters by `original_zip`, `permit_class_mapped`, and `permittype`.
+3. **Month Partitioning + Clustering:** `stg_austin_permits` partitions `issue_date` by `MONTH` (supporting historical permits back to 1921 without exceeding BigQuery's 10,000-partition limit) and clusters by `original_zip`, `permit_class_mapped`, and `permit_type`.
 4. **Per-Query Byte Caps:** `dbt/profiles.yml.example` enforces `maximum_bytes_billed: 5368709120` (5 GiB) per query.
 5. **Lightweight BI Marts:** `mart_zip_permit_velocity` pre-aggregates ~2.4M permits down to monthly `(issue_month, original_zip, council_district, permit_class_mapped)` slices (~a few MBs) so dashboards never scan `raw` or `staging`.
 6. **Zero-Cost Compute:** Orchestrated via GitHub Actions cron on `ubuntu-latest` (free for public repositories).

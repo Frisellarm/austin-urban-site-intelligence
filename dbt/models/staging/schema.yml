@@ -3,53 +3,95 @@ version: 2
 models:
   - name: stg_austin_permits
     description: >
-      Deduplicated, typed, and cleaned issued construction permits for the City of Austin.
-      Partitioned monthly by issue_date and clustered by original_zip, permit_class_mapped,
-      and permittype.
+      Deduplicated, typed, and cleaned issued construction permits for the City of Austin
+      with standardized snake_case column names. Partitioned monthly by issue_date and
+      clustered by original_zip, permit_class_mapped, and permit_type.
     columns:
       - name: permit_number
-        description: Unique permit identifier (primary key).
+        description: Unique City of Austin permit identifier (primary key).
         data_tests:
           - unique
           - not_null
 
-      - name: permittype
-        description: Short permit type code.
+      - name: permit_type
+        description: Short permit type code (EP, PP, BP, MP, DS).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["EP", "PP", "BP", "MP", "DS"]
 
+      - name: permit_type_desc
+        description: Human-readable permit type description (e.g., Building Permit, Plumbing Permit).
+
+      - name: work_class
+        description: Scope of work classification (e.g., New, Remodel, Irrigation, Addition).
+
       - name: permit_class_mapped
-        description: Normalized permit class (Residential vs. Commercial).
+        description: Normalized high-level permit class (Residential vs. Commercial).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["Residential", "Commercial"]
 
-      - name: issue_date
-        description: Permit issuance date (month partition key).
+      - name: permit_class
+        description: Detailed municipal permit classification string.
 
-      - name: applieddate
-        description: Permit application submission date.
+      - name: applied_date
+        description: Date the permit application was submitted.
+
+      - name: issue_date
+        description: Date the permit was officially issued (monthly partition key).
+
+      - name: status_date
+        description: Date the permit's current status last changed.
+
+      - name: calendar_year_issued
+        description: Calendar year in which the permit was issued (backfilled from issue_date when null).
+
+      - name: expires_date
+        description: Expiration date of the issued permit.
+
+      - name: status_current
+        description: Current lifecycle status of the permit (e.g., Final, Active, Expired, VOID).
+
+      - name: original_zip
+        description: Standardized 5-digit Austin site ZIP code extracted from raw original_zip.
+
+      - name: council_district
+        description: Austin City Council District (1-10), or NULL for ETJ/unassigned areas.
+
+      - name: latitude
+        description: Validated WGS84 site latitude within the Austin metro bounding box (29.0 to 31.5).
+
+      - name: longitude
+        description: Validated WGS84 site longitude within the Austin metro bounding box (-99.0 to -96.5).
+
+      - name: total_job_valuation
+        description: Declared non-negative total construction job valuation in USD.
+
+      - name: total_new_add_sqft
+        description: Non-negative total new or added building square footage.
+
+      - name: housing_units
+        description: Non-negative count of residential housing units associated with the permit.
+
+      - name: description
+        description: Trimmed free-text description of permitted construction work.
 
       - name: approval_latency_days
         description: >
-          Days elapsed from applieddate to issue_date (NULL when applieddate/issue_date
-          is missing or issue_date < applieddate).
+          Days elapsed from applied_date to issue_date (NULL when applied_date/issue_date
+          is missing or issue_date precedes applied_date).
 
       - name: has_inverted_review_dates
-        description: True when source issue_date precedes applieddate.
+        description: True when source issue_date precedes applied_date (anomalous review timeline).
         data_tests:
           - not_null
 
-      - name: original_zip
-        description: Standardized 5-digit site ZIP code.
-
-      - name: council_district
-        description: Austin City Council District (1-10), NULL for ETJ/unassigned areas.
+      - name: socrata_updated_at
+        description: Socrata system :updated_at UTC timestamp captured during extraction.
 
       - name: _ingested_at
         description: UTC timestamp of the latest batch ingestion for this record.
@@ -57,7 +99,7 @@ models:
           - not_null
 
       - name: _batch_id
-        description: Unique ingestion batch identifier for audit and rollback.
+        description: Unique ingestion batch identifier (YYYYMMDDTHHMMSSZ_<hex>) for audit and rollback.
         data_tests:
           - not_null
 

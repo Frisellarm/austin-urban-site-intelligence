@@ -21,6 +21,9 @@ vars:
 
 models:
   atx_permits:
+    +persist_docs:
+      relation: true
+      columns: true
     staging:
       +schema: staging
       +materialized: incremental

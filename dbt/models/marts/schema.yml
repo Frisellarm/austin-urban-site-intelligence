@@ -29,7 +29,7 @@ models:
           - not_null
 
       - name: council_district
-        description: Austin City Council District (1-10), NULL for ETJ/unassigned areas.
+        description: Austin City Council District (1-10), or NULL for ETJ/unassigned areas.
 
       - name: council_district_label
         description: BI-friendly district label ('District 1'..'District 10' or 'Unassigned / ETJ').
@@ -37,7 +37,7 @@ models:
           - not_null
 
       - name: permit_class_mapped
-        description: Permit classification (Residential or Commercial).
+        description: High-level permit classification (Residential or Commercial).
         data_tests:
           - not_null
           - accepted_values:
@@ -45,16 +45,52 @@ models:
                 values: ["Residential", "Commercial"]
 
       - name: permits_issued
-        description: Total permits issued in the month for this slice.
+        description: Total permits issued in the month for this ZIP/district/class slice.
         data_tests:
           - not_null
+
+      - name: active_permits
+        description: Count of permits issued in the month whose current status is Active.
+
+      - name: permits_with_valid_latency
+        description: Count of permits in the month with a non-null, non-negative approval_latency_days.
+
+      - name: avg_approval_latency_days
+        description: Mean approval latency in days for permits issued in the month (rounded to 2 decimals).
+
+      - name: median_approval_latency_days
+        description: Approximate 50th percentile (median) approval latency in days for the month.
+
+      - name: p90_approval_latency_days
+        description: Approximate 90th percentile approval latency in days for the month.
+
+      - name: total_job_valuation
+        description: Sum of declared construction job valuation in USD for permits issued in the month.
+
+      - name: total_new_add_sqft
+        description: Sum of new or added building square footage for permits issued in the month.
+
+      - name: total_housing_units
+        description: Sum of residential housing units associated with permits issued in the month.
 
       - name: rolling_90d_permits_issued
         description: Rolling 3-month (~90-day) permit count for this ZIP/district/class slice.
         data_tests:
           - not_null
 
+      - name: rolling_90d_avg_approval_latency_days
+        description: Weighted rolling 3-month (~90-day) mean approval latency in days.
+
+      - name: rolling_90d_total_job_valuation
+        description: Rolling 3-month (~90-day) cumulative construction job valuation in USD.
+
+      - name: rolling_90d_total_new_add_sqft
+        description: Rolling 3-month (~90-day) cumulative new or added building square footage.
+
+      - name: rolling_90d_total_housing_units
+        description: Rolling 3-month (~90-day) cumulative residential housing units permitted.
+
       - name: is_trailing_90d_period
-        description: True for the latest 3 months present in the dataset.
+        description: True for the latest 3 months present in the dataset (convenience flag for BI KPI cards).
         data_tests:
           - not_null
