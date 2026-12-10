@@ -38,6 +38,7 @@ jobs:
   ingest-and-transform:
     name: Socrata Ingest + dbt Build (prod)
     runs-on: ubuntu-latest
+    environment: prod
     timeout-minutes: 30
 
     steps:
