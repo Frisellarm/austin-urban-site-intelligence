@@ -46,7 +46,7 @@ jobs:
     name: Socrata Ingest + dbt Build (${{ inputs.environment || 'prod' }})
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'prod' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'atx-permits-dw-prod' }}
       BQ_RAW_DATASET: ${{ vars.BQ_RAW_DATASET || (inputs.environment == 'dev' && 'benny_dev' || 'raw') }}

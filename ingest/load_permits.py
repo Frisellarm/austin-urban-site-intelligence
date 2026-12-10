@@ -36,7 +36,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 from dotenv import find_dotenv, load_dotenv
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
@@ -411,7 +411,33 @@ def extract_to_parquet(
     return total_rows
 
 
+def ensure_dataset_exists(
+    client: bigquery.Client,
+    project_id: str,
+    dataset_id: str,
+    location: str,
+) -> None:
+    """Create the target BigQuery dataset if missing (equivalent to CREATE SCHEMA IF NOT EXISTS)."""
+    dataset_ref = f"{project_id}.{dataset_id}"
+    try:
+        client.get_dataset(dataset_ref)
+        logger.info("Verified BigQuery dataset exists: %s", dataset_ref)
+    except NotFound:
+        dataset = bigquery.Dataset(dataset_ref)
+        dataset.location = location
+        try:
+            client.create_dataset(dataset, exists_ok=True)
+            logger.info("Created missing BigQuery dataset: %s (location=%s)", dataset_ref, location)
+        except Forbidden as exc:
+            raise RuntimeError(
+                f"Dataset '{dataset_ref}' does not exist and the active credentials lack "
+                f"'bigquery.datasets.create'. Create it manually with:\n"
+                f"  bq mk --location={location} --dataset {project_id}:{dataset_id}"
+            ) from exc
+
+
 def load_parquet_to_bigquery(
+    client: bigquery.Client,
     parquet_path: Path,
     project_id: str,
     dataset_id: str,
@@ -422,8 +448,7 @@ def load_parquet_to_bigquery(
     clustering_fields: list[str],
     full_refresh: bool,
 ) -> None:
-    """Batch load a local Parquet file into BigQuery (free tier, no streaming inserts)."""
-    client = bigquery.Client(project=project_id, location=location)
+    """Batch load a local Parquet file into BigQuery (auto-creates table if missing)."""
     table_ref = f"{project_id}.{dataset_id}.{table_id}"
 
     if full_refresh:
@@ -544,6 +569,16 @@ def main() -> None:
     ingested_at = dt.datetime.now(dt.timezone.utc)
     batch_id = f"{ingested_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
 
+    bq_client: bigquery.Client | None = None
+    if not args.dry_run:
+        bq_client = bigquery.Client(project=project_id, location=location)
+        ensure_dataset_exists(
+            client=bq_client,
+            project_id=project_id,
+            dataset_id=dataset_id,
+            location=location,
+        )
+
     load_mode, where_clause = resolve_window(
         args=args,
         cfg=cfg,
@@ -567,8 +602,9 @@ def main() -> None:
             max_pages=args.max_pages,
         )
         logger.info("Wrote %d rows to %s (batch_id=%s)", row_count, args.output_parquet, batch_id)
-        if not args.dry_run and row_count > 0:
+        if bq_client is not None and row_count > 0:
             load_parquet_to_bigquery(
+                client=bq_client,
                 parquet_path=args.output_parquet,
                 project_id=project_id,
                 dataset_id=dataset_id,
@@ -596,10 +632,11 @@ def main() -> None:
             if row_count == 0:
                 logger.info("Zero rows matched filter; skipping BigQuery load.")
                 return
-            if args.dry_run:
+            if bq_client is None:
                 logger.info("Dry-run enabled; skipping BigQuery load.")
                 return
             load_parquet_to_bigquery(
+                client=bq_client,
                 parquet_path=parquet_path,
                 project_id=project_id,
                 dataset_id=dataset_id,
