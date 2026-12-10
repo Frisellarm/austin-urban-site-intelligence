@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { GeoJsonObject } from "geojson";
 import {
   AreaChart,
   Badge,
@@ -64,6 +65,7 @@ export function App() {
   const [evSites, setEvSites] = useState<EvParkSite[]>([]);
   const [zipGrowth, setZipGrowth] = useState<ZipBusinessGrowth[]>([]);
   const [velocity, setVelocity] = useState<ZipPermitVelocity[]>([]);
+  const [zipBoundaries, setZipBoundaries] = useState<GeoJsonObject | null>(null);
   const [metadata, setMetadata] = useState<ExportMetadata | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<number>(0);
@@ -83,22 +85,25 @@ export function App() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [evRes, growthRes, velRes, metaRes] = await Promise.all([
+        const [evRes, growthRes, velRes, metaRes, geoRes] = await Promise.all([
           fetch("./data/ev_park_sites.json"),
           fetch("./data/zip_business_growth.json"),
           fetch("./data/zip_permit_velocity.json"),
           fetch("./data/metadata.json"),
+          fetch("./data/austin_zip_boundaries.geojson").catch(() => null),
         ]);
-        const [evJson, growthJson, velJson, metaJson] = await Promise.all([
+        const [evJson, growthJson, velJson, metaJson, geoJson] = await Promise.all([
           evRes.json(),
           growthRes.json(),
           velRes.json(),
           metaRes.json(),
+          geoRes && geoRes.ok ? geoRes.json() : Promise.resolve(null),
         ]);
         setEvSites(evJson);
         setZipGrowth(growthJson);
         setVelocity(velJson);
         setMetadata(metaJson);
+        setZipBoundaries(geoJson);
       } catch (err) {
         console.error("Failed loading dashboard JSON files:", err);
       } finally {
@@ -325,6 +330,96 @@ export function App() {
     return { permits12m, valuation24m, housing24m, avgMedianLatency };
   }, [filteredZipGrowth]);
 
+  const zipGrowthByCode = useMemo(() => {
+    const map = new Map<string, ZipBusinessGrowth>();
+    for (const z of zipGrowth) {
+      map.set(z.zip_code, z);
+    }
+    return map;
+  }, [zipGrowth]);
+
+  const evZipByCode = useMemo(() => {
+    const map = new Map<string, (typeof evZipSummary)[number]>();
+    for (const r of evZipSummary) {
+      map.set(r.zip, r);
+    }
+    return map;
+  }, [evZipSummary]);
+
+  const handleSelectEvZip = useCallback((zip: string) => {
+    setSelectedGridId(null);
+    setSelectedZip((cur) => (cur === zip ? null : zip));
+  }, []);
+
+  const getEvZipStyle = useCallback(
+    (_zip: string, isSelected: boolean) => ({
+      color: isSelected ? "#065f46" : "#64748b",
+      weight: isSelected ? 2.5 : 1,
+      fillColor: isSelected ? "#10b981" : "#cbd5e1",
+      fillOpacity: isSelected ? 0.16 : 0.04,
+    }),
+    []
+  );
+
+  const getEvZipTooltip = useCallback(
+    (zip: string) => {
+      const s = evZipByCode.get(zip);
+      if (!s) return `<strong>ZIP ${zip}</strong>`;
+      return `
+        <div style="font-size:12px;line-height:1.4">
+          <div style="font-weight:700">ZIP ${zip} (${s.district})</div>
+          <div>Grid cells: ${s.cells} • Top Score: ${s.topScore.toFixed(1)}</div>
+          <div>Max AADT: ${fmtNum(s.maxAadt)} • Amenities: ${fmtNum(s.amenities)}</div>
+        </div>
+      `;
+    },
+    [evZipByCode]
+  );
+
+  const handleSelectGrowthZip = useCallback((zip: string) => {
+    setZipSearch((cur) => (cur === zip ? "" : zip));
+  }, []);
+
+  const getGrowthZipStyle = useCallback(
+    (zip: string, isSelected: boolean) => {
+      const z = zipGrowthByCode.get(zip);
+      const lat = z?.median_commercial_latency_days;
+      const matchesDistrict = !selectedDistrict || z?.council_district_label === selectedDistrict;
+      const fillColor =
+        lat === null || lat === undefined
+          ? "#94a3b8"
+          : lat >= 35
+          ? "#dc2626"
+          : lat >= 20
+          ? "#d97706"
+          : "#059669";
+      return {
+        color: isSelected ? "#0f172a" : "#475569",
+        weight: isSelected ? 2.5 : 1,
+        fillColor,
+        fillOpacity: !matchesDistrict ? 0.05 : isSelected ? 0.45 : 0.22,
+      };
+    },
+    [zipGrowthByCode, selectedDistrict]
+  );
+
+  const getGrowthZipTooltip = useCallback(
+    (zip: string) => {
+      const z = zipGrowthByCode.get(zip);
+      if (!z) return `<strong>ZIP ${zip}</strong>`;
+      return `
+        <div style="font-size:12px;line-height:1.4">
+          <div style="font-weight:700">ZIP ${zip} (${z.council_district_label})</div>
+          <div>Median Comm. Latency: ${z.median_commercial_latency_days ?? "—"} days</div>
+          <div>Permits (12m): ${fmtNum(z.permits_12m)} • Valuation (24m): ${fmtCurrencyCompact(
+        z.commercial_valuation_24m
+      )}</div>
+        </div>
+      `;
+    },
+    [zipGrowthByCode]
+  );
+
   function resetEvFilters() {
     setSelectedZip(null);
     setSelectedGridId(null);
@@ -453,6 +548,11 @@ export function App() {
                   points={evMapPoints}
                   selectedId={selectedGridId}
                   onSelect={(id) => setSelectedGridId((cur) => (cur === id ? null : id))}
+                  zipBoundaries={zipBoundaries}
+                  selectedZip={selectedZip}
+                  onSelectZip={handleSelectEvZip}
+                  getZipStyle={getEvZipStyle}
+                  getZipTooltip={getEvZipTooltip}
                   isVisible={activeTab === 0}
                 />
               </Card>
@@ -664,8 +764,13 @@ export function App() {
               <AustinMap
                 points={growthMapPoints}
                 selectedId={zipSearch.trim() || null}
-                onSelect={(zip) => setZipSearch((cur) => (cur === zip ? "" : zip))}
-                heightClass="h-[320px]"
+                onSelect={handleSelectGrowthZip}
+                zipBoundaries={zipBoundaries}
+                selectedZip={zipSearch.trim() || null}
+                onSelectZip={handleSelectGrowthZip}
+                getZipStyle={getGrowthZipStyle}
+                getZipTooltip={getGrowthZipTooltip}
+                heightClass="h-[360px]"
                 isVisible={activeTab === 1}
               />
             </Card>

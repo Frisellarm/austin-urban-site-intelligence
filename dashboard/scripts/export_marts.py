@@ -2,6 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = [
 #     "google-cloud-bigquery>=3.25.0",
+#     "httpx>=0.27.0",
 #     "python-dotenv>=1.0.1",
 # ]
 # ///
@@ -21,8 +22,14 @@ import os
 from pathlib import Path
 from typing import Any
 
+import httpx
 from dotenv import find_dotenv, load_dotenv
 from google.cloud import bigquery
+
+TIGERWEB_ZCTA_URL = (
+    "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/"
+    "PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query"
+)
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent.parent / "public" / "data"
 
@@ -134,6 +141,39 @@ def json_default(obj: Any) -> Any:
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 
+def fetch_zip_boundaries(zip_codes: list[str], output_path: Path) -> int:
+    """Fetch generalized 2020 ZCTA GeoJSON boundaries from US Census TIGERweb (free, no key)."""
+    clean_zips = sorted({z.strip() for z in zip_codes if z and z.strip().isdigit()})
+    if not clean_zips:
+        return 0
+
+    features: list[dict[str, Any]] = []
+    chunk_size = 40
+    with httpx.Client(timeout=httpx.Timeout(60.0)) as client:
+        for idx in range(0, len(clean_zips), chunk_size):
+            chunk = clean_zips[idx : idx + chunk_size]
+            quoted = ",".join(f"'{z}'" for z in chunk)
+            resp = client.get(
+                TIGERWEB_ZCTA_URL,
+                params={
+                    "where": f"ZCTA5 IN ({quoted})",
+                    "outFields": "ZCTA5,BASENAME",
+                    "outSR": "4326",
+                    "geometryPrecision": "4",
+                    "maxAllowableOffset": "0.0005",
+                    "f": "geojson",
+                },
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            features.extend(payload.get("features", []))
+
+    geojson = {"type": "FeatureCollection", "features": features}
+    output_path.write_text(json.dumps(geojson), encoding="utf-8")
+    print(f"Exported {len(features)} ZIP boundary polygons -> {output_path}")
+    return len(features)
+
+
 def main() -> None:
     load_dotenv(find_dotenv(usecwd=True), override=False)
     parser = argparse.ArgumentParser(description="Export BigQuery marts to JSON for local Tremor dashboard.")
@@ -141,11 +181,27 @@ def main() -> None:
     parser.add_argument("--target", choices=["prod", "dev"], default="prod")
     parser.add_argument("--dataset", default=None, help="Override BigQuery dataset (defaults to marts for prod, benny_dev for dev).")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--boundaries-only",
+        action="store_true",
+        help="Only refresh austin_zip_boundaries.geojson using ZIPs already in output-dir JSONs.",
+    )
     args = parser.parse_args()
 
-    dataset = args.dataset or ("marts" if args.target == "prod" else "benny_dev")
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    zip_codes: set[str] = set()
 
+    if args.boundaries_only:
+        growth_path = args.output_dir / "zip_business_growth.json"
+        ev_path = args.output_dir / "ev_park_sites.json"
+        if growth_path.exists():
+            zip_codes.update(r["zip_code"] for r in json.loads(growth_path.read_text(encoding="utf-8")) if r.get("zip_code"))
+        if ev_path.exists():
+            zip_codes.update(r["primary_zip"] for r in json.loads(ev_path.read_text(encoding="utf-8")) if r.get("primary_zip"))
+        fetch_zip_boundaries(sorted(zip_codes), args.output_dir / "austin_zip_boundaries.geojson")
+        return
+
+    dataset = args.dataset or ("marts" if args.target == "prod" else "benny_dev")
     client = bigquery.Client(project=args.project_id, location="US")
     job_config = bigquery.QueryJobConfig(maximum_bytes_billed=100 * 1024 * 1024)  # 100 MB safety cap
 
@@ -163,7 +219,17 @@ def main() -> None:
         out_path = args.output_dir / f"{name}.json"
         out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
         metadata["counts"][name] = len(rows)
+        for r in rows:
+            for key in ("zip_code", "primary_zip", "original_zip"):
+                if r.get(key):
+                    zip_codes.add(str(r[key]))
         print(f"Exported {len(rows)} rows -> {out_path}")
+
+    boundary_count = fetch_zip_boundaries(
+        sorted(zip_codes),
+        args.output_dir / "austin_zip_boundaries.geojson",
+    )
+    metadata["counts"]["zip_boundaries"] = boundary_count
 
     (args.output_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     print(f"Done. Metadata written to {args.output_dir / 'metadata.json'}")

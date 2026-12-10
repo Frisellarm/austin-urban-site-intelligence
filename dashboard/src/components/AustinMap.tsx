@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import type { GeoJsonObject } from "geojson";
 
 export interface MapMarkerPoint {
   id: string;
@@ -16,6 +17,11 @@ interface AustinMapProps {
   points: MapMarkerPoint[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  zipBoundaries?: GeoJsonObject | null;
+  selectedZip?: string | null;
+  onSelectZip?: (zip: string) => void;
+  getZipStyle?: (zip: string, isSelected: boolean) => L.PathOptions;
+  getZipTooltip?: (zip: string) => string | null;
   heightClass?: string;
   isVisible?: boolean;
 }
@@ -24,11 +30,17 @@ export function AustinMap({
   points,
   selectedId,
   onSelect,
+  zipBoundaries = null,
+  selectedZip = null,
+  onSelectZip,
+  getZipStyle,
+  getZipTooltip,
   heightClass = "h-[380px]",
   isVisible = true,
 }: AustinMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const polygonLayerRef = useRef<L.LayerGroup | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
@@ -45,6 +57,8 @@ export function AustinMap({
       maxZoom: 19,
     }).addTo(map);
 
+    // Add polygon layer first so ZIP boundaries always sit beneath point markers.
+    polygonLayerRef.current = L.layerGroup().addTo(map);
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -58,6 +72,7 @@ export function AustinMap({
       observer.disconnect();
       map.remove();
       mapRef.current = null;
+      polygonLayerRef.current = null;
       layerGroupRef.current = null;
     };
   }, []);
@@ -71,7 +86,48 @@ export function AustinMap({
       cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
     };
-  }, [isVisible, points]);
+  }, [isVisible, points, zipBoundaries]);
+
+  useEffect(() => {
+    const polyGroup = polygonLayerRef.current;
+    if (!polyGroup) return;
+
+    polyGroup.clearLayers();
+    if (!zipBoundaries) return;
+
+    const geoLayer = L.geoJSON(zipBoundaries, {
+      style: (feature) => {
+        const zip = String(feature?.properties?.ZCTA5 ?? feature?.properties?.zip_code ?? "");
+        const isSel = Boolean(selectedZip && zip === selectedZip);
+        if (getZipStyle) {
+          return getZipStyle(zip, isSel);
+        }
+        return {
+          color: isSel ? "#0f172a" : "#64748b",
+          weight: isSel ? 2.5 : 1,
+          fillColor: isSel ? "#10b981" : "#94a3b8",
+          fillOpacity: isSel ? 0.18 : 0.05,
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const zip = String(feature?.properties?.ZCTA5 ?? feature?.properties?.zip_code ?? "");
+        if (!zip) return;
+
+        const customHtml = getZipTooltip ? getZipTooltip(zip) : null;
+        if (customHtml) {
+          layer.bindTooltip(customHtml, { sticky: true, opacity: 0.96 });
+        } else {
+          layer.bindTooltip(`<strong>ZIP ${zip}</strong>`, { sticky: true });
+        }
+
+        if (onSelectZip) {
+          layer.on("click", () => onSelectZip(zip));
+        }
+      },
+    });
+
+    geoLayer.addTo(polyGroup);
+  }, [zipBoundaries, selectedZip, onSelectZip, getZipStyle, getZipTooltip]);
 
   useEffect(() => {
     const group = layerGroupRef.current;
