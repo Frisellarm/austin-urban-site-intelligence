@@ -13,7 +13,9 @@ dbt/.user.yml
 dbt/profiles.yml
 
 # GCP / secrets
-*.json
+*credentials*.json
+*service-account*.json
+*sa-key*.json
 !.github/**
 .env
 .env.*

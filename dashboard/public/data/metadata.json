@@ -1,0 +1,11 @@
+{
+  "exported_at": "2026-12-10T00:00:00Z",
+  "project_id": "atx-permits-dw-prod",
+  "dataset": "marts",
+  "source": "sample_preview",
+  "counts": {
+    "ev_park_sites": 4,
+    "zip_business_growth": 4,
+    "zip_permit_velocity": 4
+  }
+}
