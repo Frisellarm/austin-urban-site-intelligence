@@ -123,11 +123,16 @@ uvx --from dbt-core --with dbt-bigquery dbt build --target prod
 
 ## GitHub Actions Configuration
 
-In your GitHub repository **Settings → Secrets and variables → Actions**, add:
+In your GitHub repository **Settings → Environments**, configure `prod` (and optionally `dev`):
 
-| Secret | Required | Description |
-| --- | --- | --- |
-| `GCP_SA_KEY` | Yes (unless switching to WIF) | Service account JSON key for `github-dbt-runner@atx-permits-dw-prod.iam.gserviceaccount.com` |
-| `SOCRATA_APP_TOKEN` | Recommended | City of Austin Socrata App Token to avoid rate limits during full backfills |
+| Scope | Name | `prod` Value | `dev` Value |
+| --- | --- | --- | --- |
+| **Secret** | `GCP_SA_KEY` | JSON key for `github-dbt-runner@atx-permits-dw-prod.iam.gserviceaccount.com` | Dev SA JSON key |
+| **Secret** | `SOCRATA_APP_TOKEN` | City of Austin Socrata App Token | City of Austin Socrata App Token |
+| **Variable** | `GCP_PROJECT_ID` | `atx-permits-dw-prod` | `atx-permits-dw-prod` (or dev project) |
+| **Variable** | `BQ_RAW_DATASET` | `raw` | `benny_dev` |
+| **Variable** | `BQ_RAW_TABLE` | `austin_issued_permits` | `austin_issued_permits` |
+| **Variable** | `DBT_TARGET` | `prod` | `dev` |
+| **Variable** | `DBT_DATASET` | `staging` | `benny_dev` |
 
-For initial seeding after pushing to GitHub, trigger **Actions → Austin Permits Nightly Pipeline → Run workflow** with `full_refresh: true`. Subsequent nightly runs execute incrementally at `07:00 UTC`.
+For initial seeding after pushing to GitHub, trigger **Actions → Austin Permits Nightly Pipeline → Run workflow** with `environment: prod` and `full_refresh: true`. Subsequent nightly runs execute incrementally against `prod` at `07:00 UTC`.

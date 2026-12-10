@@ -5,10 +5,11 @@ sources:
     description: >
       Raw municipal permitting tables batch-loaded from City of Austin Open Data
       (Socrata dataset 3syk-w9eu) via local Parquet files.
-    database: atx-permits-dw-prod
-    schema: raw
+    database: "{{ env_var('GCP_PROJECT_ID', 'atx-permits-dw-prod') }}"
+    schema: "{{ env_var('BQ_RAW_DATASET', 'raw') }}"
     tables:
       - name: austin_issued_permits
+        identifier: "{{ env_var('BQ_RAW_TABLE', 'austin_issued_permits') }}"
         description: >
           Issued construction permits (BLDS standard) extracted from Socrata endpoint
           3syk-w9eu. Partitioned by _ingested_at (DAY) and clustered by permit_number,

@@ -6,6 +6,14 @@ on:
     - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
+      environment:
+        description: "Target GitHub Environment (prod or dev)"
+        required: false
+        default: "prod"
+        type: choice
+        options:
+          - prod
+          - dev
       full_refresh:
         description: "Run full historical backfill (WRITE_TRUNCATE raw + dbt --full-refresh)"
         required: false
@@ -31,15 +39,20 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GCP_PROJECT_ID: atx-permits-dw-prod
   DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
 
 jobs:
   ingest-and-transform:
-    name: Socrata Ingest + dbt Build (prod)
+    name: Socrata Ingest + dbt Build (${{ inputs.environment || 'prod' }})
     runs-on: ubuntu-latest
-    environment: prod
+    environment: ${{ inputs.environment || 'prod' }}
     timeout-minutes: 30
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'atx-permits-dw-prod' }}
+      BQ_RAW_DATASET: ${{ vars.BQ_RAW_DATASET || (inputs.environment == 'dev' && 'benny_dev' || 'raw') }}
+      BQ_RAW_TABLE: ${{ vars.BQ_RAW_TABLE || 'austin_issued_permits' }}
+      DBT_TARGET: ${{ vars.DBT_TARGET || (inputs.environment == 'dev' && 'dev' || 'prod') }}
+      DBT_DATASET: ${{ vars.DBT_DATASET || (inputs.environment == 'dev' && 'benny_dev' || 'staging') }}
 
     steps:
       - name: Checkout repository
@@ -80,13 +93,13 @@ jobs:
 
       - name: Check dbt source freshness
         working-directory: dbt
-        run: uvx --from dbt-core --with dbt-bigquery dbt source freshness --target prod
+        run: uvx --from dbt-core --with dbt-bigquery dbt source freshness --target "${{ env.DBT_TARGET }}"
 
-      - name: Run dbt build (prod)
+      - name: Run dbt build
         working-directory: dbt
         run: |
           if [ "${{ inputs.full_refresh }}" = "true" ]; then
-            uvx --from dbt-core --with dbt-bigquery dbt build --target prod --full-refresh
+            uvx --from dbt-core --with dbt-bigquery dbt build --target "${{ env.DBT_TARGET }}" --full-refresh
           else
-            uvx --from dbt-core --with dbt-bigquery dbt build --target prod
+            uvx --from dbt-core --with dbt-bigquery dbt build --target "${{ env.DBT_TARGET }}"
           fi

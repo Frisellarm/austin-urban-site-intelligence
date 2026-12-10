@@ -8,8 +8,8 @@ atx_permits:
     dev:
       type: bigquery
       method: oauth
-      project: atx-permits-dw-prod
-      dataset: benny_dev
+      project: "{{ env_var('GCP_PROJECT_ID', 'atx-permits-dw-prod') }}"
+      dataset: "{{ env_var('DBT_DATASET', 'benny_dev') }}"
       location: US
       threads: 4
       timeout_seconds: 300
@@ -21,8 +21,8 @@ atx_permits:
       # In GitHub Actions, google-github-actions/auth sets ADC / GOOGLE_APPLICATION_CREDENTIALS,
       # which `method: oauth` picks up automatically for both WIF and SA JSON credentials.
       method: oauth
-      project: atx-permits-dw-prod
-      dataset: staging
+      project: "{{ env_var('GCP_PROJECT_ID', 'atx-permits-dw-prod') }}"
+      dataset: "{{ env_var('DBT_DATASET', 'staging') }}"
       location: US
       threads: 4
       timeout_seconds: 300
