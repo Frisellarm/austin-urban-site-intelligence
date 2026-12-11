@@ -79,5 +79,5 @@ npm run build && npm run preview   # http://localhost:4173
 
 ### Workflows
 1. **[nightly_pipeline.yml](../.github/workflows/nightly_pipeline.yml):** Runs daily at `07:00 UTC` (plus manual `workflow_dispatch` with `environment`, `full_refresh`, `since`, `until`, `skip_enrichments`).
-2. **[deploy_pages.yml](../.github/workflows/deploy_pages.yml):** Exports fresh `marts` data from BigQuery into memory on the runner (never committing JSON snapshots to `main`), builds `dashboard/dist`, and deploys to **GitHub Pages** (`https://frisellarm.github.io/austin-permitting-engine/`).
+2. **[deploy_pages.yml](../.github/workflows/deploy_pages.yml):** Exports fresh `marts` data from BigQuery into memory on the runner (never committing JSON snapshots to `main`), builds `dashboard/dist`, and deploys to **GitHub Pages** (`https://frisellarm.github.io/austin-urban-site-intelligence/`).
    - **To enable on a public repo ($0/mo):** Make the repo **Public** under **Settings → General → Danger Zone**, then go to **Settings → Pages → Source** and select **GitHub Actions**.

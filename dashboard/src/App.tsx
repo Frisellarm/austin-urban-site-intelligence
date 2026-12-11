@@ -447,7 +447,7 @@ export function App() {
       <Flex flexDirection="col" alignItems="start" className="gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Title className="text-2xl font-bold text-slate-900">
-            Austin Permitting &amp; EV Park Growth Engine
+            Austin Urban Growth &amp; Site Intelligence Engine
           </Title>
           <Text className="text-slate-600">
             Code-first Tremor analytics over BigQuery marts (Permits + TxDOT AADT + Zoning + Census ZBP)

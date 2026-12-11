@@ -1,11 +1,11 @@
-# Austin Permitting & Growth Bottleneck Engine
+# Austin Urban Growth & Site Intelligence Engine
 
 An end-to-end, **$0.00/month** analytics engineering pipeline that ingests **2.39M+ City of Austin construction permits** and enriches them with **TxDOT traffic counts**, **municipal zoning cases**, and **US Census business patterns** to track permitting bottlenecks and pinpoint high-opportunity locations for **commercial expansion and EV charging parks**.
 
 ### Live Dashboards
 
-- **Looker Studio (Live BigQuery):** [Austin Permitting & Growth Bottleneck Report](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d)
-- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-permitting-engine/` *(custom React/Tailwind UI with bidirectional cross-filtering and Census ZCTA ZIP boundaries)*
+- **Looker Studio (Live BigQuery):** [Austin Urban Growth & Site Intelligence Report](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d)
+- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-urban-site-intelligence/` *(custom React/Tailwind UI with bidirectional cross-filtering and Census ZCTA ZIP boundaries)*
 
 ---
 
