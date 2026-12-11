@@ -16,6 +16,10 @@ dbt/profiles.yml
 *credentials*.json
 *service-account*.json
 *sa-key*.json
+*atx-permits-dw-prod*.json
+*.key.json
+*.pem
+*.key
 !.github/**
 .env
 .env.*

@@ -80,13 +80,16 @@ jobs:
       - name: Extract Socrata 3syk-w9eu to BigQuery (batch Parquet load)
         env:
           SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+          INPUT_FULL_REFRESH: ${{ inputs.full_refresh }}
+          INPUT_SINCE: ${{ inputs.since }}
+          INPUT_UNTIL: ${{ inputs.until }}
         run: |
-          if [ "${{ inputs.full_refresh }}" = "true" ]; then
+          if [ "$INPUT_FULL_REFRESH" = "true" ]; then
             uv run ingest/load_permits.py --full-refresh
-          elif [ -n "${{ inputs.since }}" ]; then
-            ARGS=(--since "${{ inputs.since }}")
-            if [ -n "${{ inputs.until }}" ]; then
-              ARGS+=(--until "${{ inputs.until }}")
+          elif [ -n "$INPUT_SINCE" ]; then
+            ARGS=(--since "$INPUT_SINCE")
+            if [ -n "$INPUT_UNTIL" ]; then
+              ARGS+=(--until "$INPUT_UNTIL")
             fi
             uv run ingest/load_permits.py "${ARGS[@]}"
           else
