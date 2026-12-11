@@ -51,6 +51,7 @@ Detailed context on why each component and design decision was chosen lives in [
 | [System Architecture & Tech Choices](docs/architecture.md) | Stack rationale (`uv` vs. Meltano, BigQuery partitioning, Tremor vs. Looker Studio) and $0/mo cost guardrails |
 | [Ingestion & Enrichments](docs/ingestion_and_enrichments.md) | Socrata `:updated_at` vs. `issue_date`/`statusdate` findings, bronze watermarks, TxDOT AADT, Zoning, and Census ZBP |
 | [dbt Modeling & BI Layer](docs/modeling_and_bi.md) | Staging cleaning rules, mart schemas, EV Park scoring formula, tests, and dual BI architecture |
+| [Entity Relationship Diagram (ERD)](docs/erd.md) | Mermaid lineage & full `staging` / `marts` ERD with primary/foreign keys and spatial joins |
 | [Setup & Operations](docs/setup_and_operations.md) | Local `dev`/`prod` commands, dashboard setup, GitHub Secrets/Variables, and GitHub Pages |
 
 ---
