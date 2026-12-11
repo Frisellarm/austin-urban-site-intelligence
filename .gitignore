@@ -27,3 +27,4 @@ Thumbs.db
 # Dashboard
 dashboard/node_modules/
 dashboard/dist/
+dashboard/public/data/*.json
