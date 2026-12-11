@@ -13,11 +13,11 @@ BigQuery `raw` (`atx-permits-dw-prod.raw`)
    │  austin_issued_permits (DAY(_ingested_at) partitioned)
    │  austin_txdot_aadt | austin_zoning_cases | austin_census_zbp
    ▼
-dbt `staging` (or `benny_dev` in dev)
+dbt `staging` (or `dev_sandbox` in dev)
    │  stg_austin_permits (incremental merge, MONTH(issue_date) partitioned)
    │  stg_austin_txdot_aadt | stg_austin_zoning_cases | stg_austin_census_zbp
    ▼
-dbt `marts` (or `benny_dev` in dev)
+dbt `marts` (or `dev_sandbox` in dev)
    │  mart_zip_permit_velocity | mart_zip_business_growth | mart_ev_park_site_opportunities
    ├──────────────────────────────────────────┐
    ▼                                          ▼

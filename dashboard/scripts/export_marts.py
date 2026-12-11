@@ -9,7 +9,7 @@
 """Export pre-aggregated BigQuery mart tables to static JSON for the local Tremor dashboard.
 
 Cost Guardrails ($0.00/mo):
-- Queries ONLY the small pre-aggregated `marts` tables (or `benny_dev` for --target dev).
+- Queries ONLY the small pre-aggregated `marts` tables (or `dev_sandbox` for --target dev).
 - Never scans `raw` or `staging`, and enforces maximum_bytes_billed (100 MB) per query.
 """
 
@@ -179,7 +179,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Export BigQuery marts to JSON for local Tremor dashboard.")
     parser.add_argument("--project-id", default=os.environ.get("GCP_PROJECT_ID", "atx-permits-dw-prod"))
     parser.add_argument("--target", choices=["prod", "dev"], default="prod")
-    parser.add_argument("--dataset", default=None, help="Override BigQuery dataset (defaults to marts for prod, benny_dev for dev).")
+    parser.add_argument("--dataset", default=None, help="Override BigQuery dataset (defaults to marts for prod, dev_sandbox for dev).")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument(
         "--boundaries-only",
@@ -201,7 +201,7 @@ def main() -> None:
         fetch_zip_boundaries(sorted(zip_codes), args.output_dir / "austin_zip_boundaries.geojson")
         return
 
-    dataset = args.dataset or ("marts" if args.target == "prod" else "benny_dev")
+    dataset = args.dataset or ("marts" if args.target == "prod" else "dev_sandbox")
     client = bigquery.Client(project=args.project_id, location="US")
     job_config = bigquery.QueryJobConfig(maximum_bytes_billed=100 * 1024 * 1024)  # 100 MB safety cap
 

@@ -3,7 +3,7 @@
 ## Environment Isolation (`macros/generate_schema_name.sql`)
 
 - **`--target prod`:** Routes staging models to `atx-permits-dw-prod.staging` and mart models to `atx-permits-dw-prod.marts`.
-- **`--target dev`:** Writes all models and tests into `atx-permits-dw-prod.benny_dev` so collaborator experiments never touch production datasets.
+- **`--target dev`:** Writes all models and tests into `atx-permits-dw-prod.dev_sandbox` (or your own dataset by setting `DBT_DATASET=<your_name>_dev`) so contributor experiments never touch production datasets.
 
 ## Staging Cleaning & Standardization
 

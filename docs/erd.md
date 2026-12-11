@@ -249,4 +249,4 @@ erDiagram
 - **Spatial Joins (`ST_GEOGPOINT` / `ST_DISTANCE`):**
   - `mart_ev_park_site_opportunities` bins trailing 24-month permits into `ROUND(latitude, 2)` × `ROUND(longitude, 2)` (~1.1 km) cells, then spatially joins TxDOT AADT segments within `2,500m` (`max_aadt_within_2km` within `2,000m`) and zoning cases within `1,500m`.
   - `mart_zip_business_growth` joins TxDOT AADT segments within `5,000m` of each ZIP's mean permitted coordinate centroid.
-- **Dev vs. Prod Datasets:** All `staging.*` and `marts.*` tables route to their respective datasets in `prod`, and consolidate inside `benny_dev` when running `--target dev`.
+- **Dev vs. Prod Datasets:** All `staging.*` and `marts.*` tables route to their respective datasets in `prod`, and consolidate inside `dev_sandbox` (or any custom `DBT_DATASET`) when running `--target dev`.

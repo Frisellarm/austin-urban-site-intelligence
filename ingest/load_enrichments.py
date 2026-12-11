@@ -10,7 +10,7 @@
 # ///
 """Batch enrichment loader for Austin EV Park & Business Expansion Analytics ($0/mo).
 
-Extracts three free public enrichment datasets into BigQuery `raw` (or `benny_dev`):
+Extracts three free public enrichment datasets into BigQuery `raw` (or `dev_sandbox`):
 1. TxDOT Annual Average Daily Traffic (AADT) road segments in Austin Metro (ArcGIS REST)
 2. City of Austin Zoning Cases (`edir-dcnf` on Socrata)
 3. US Census 2022 ZIP Code Business Patterns (`zbp22totals.zip` + `zbp22detail.zip`)

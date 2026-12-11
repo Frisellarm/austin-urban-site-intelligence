@@ -54,10 +54,10 @@ jobs:
     timeout-minutes: 45
     env:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'atx-permits-dw-prod' }}
-      BQ_RAW_DATASET: ${{ vars.BQ_RAW_DATASET || (inputs.environment == 'dev' && 'benny_dev' || 'raw') }}
+      BQ_RAW_DATASET: ${{ vars.BQ_RAW_DATASET || (inputs.environment == 'dev' && 'dev_sandbox' || 'raw') }}
       BQ_RAW_TABLE: ${{ vars.BQ_RAW_TABLE || 'austin_issued_permits' }}
       DBT_TARGET: ${{ vars.DBT_TARGET || (inputs.environment == 'dev' && 'dev' || 'prod') }}
-      DBT_DATASET: ${{ vars.DBT_DATASET || (inputs.environment == 'dev' && 'benny_dev' || 'staging') }}
+      DBT_DATASET: ${{ vars.DBT_DATASET || (inputs.environment == 'dev' && 'dev_sandbox' || 'staging') }}
 
     steps:
       - name: Checkout repository

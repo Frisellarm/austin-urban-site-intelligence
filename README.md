@@ -38,7 +38,7 @@ BigQuery `raw`  ──▶  dbt `staging` (deduped, snake_case)  ──▶  dbt `
 - **Strict $0.00/month Cloud Footprint:** BigQuery batch Parquet loads only, `MONTH(issue_date)` + `DAY(_ingested_at)` partitioning, per-query byte caps, and GitHub Actions serverless cron (`07:00 UTC`).
 - **Real-World Incremental Watermarking:** Filters Socrata on `issue_date` + `statusdate` (~12k rows/14d instead of all 2.39M rows, since Austin's Socrata ETL resets `:updated_at` across the whole dataset on republish).
 - **Production Data Quality:** `stg_austin_permits` isolates ~860 inverted source dates, enforces `snake_case`, persists BigQuery column descriptions (`persist_docs`), and runs **22 schema tests + 4 dbt unit tests**.
-- **Isolated Environments:** `dev` targets `benny_dev`; `prod` routes directly to `raw`, `staging`, and `marts`.
+- **Isolated Environments:** `dev` targets `dev_sandbox` (overridable via `DBT_DATASET`); `prod` routes directly to `raw`, `staging`, and `marts`.
 
 ---
 
@@ -52,7 +52,8 @@ Detailed context on why each component and design decision was chosen lives in [
 | [Ingestion & Enrichments](docs/ingestion_and_enrichments.md) | Socrata `:updated_at` vs. `issue_date`/`statusdate` findings, bronze watermarks, TxDOT AADT, Zoning, and Census ZBP |
 | [dbt Modeling & BI Layer](docs/modeling_and_bi.md) | Staging cleaning rules, mart schemas, EV Park scoring formula, tests, and dual BI architecture |
 | [Entity Relationship Diagram (ERD)](docs/erd.md) | Mermaid lineage & full `staging` / `marts` ERD with primary/foreign keys and spatial joins |
-| [Setup & Operations](docs/setup_and_operations.md) | Local `dev`/`prod` commands, dashboard setup, GitHub Secrets/Variables, and GitHub Pages |
+| [Setup, Operations & Contributing](docs/setup_and_operations.md) | Local `dev_sandbox`/`prod` commands, branch prefixes, PR checklist, and GitHub Pages |
+| [AI Coding Harness](AGENTS.md) | Unified repo rules & [workspace runbook skill](.agents/skills/pipeline-runbook/SKILL.md) for AI agents |
 
 ---
 
