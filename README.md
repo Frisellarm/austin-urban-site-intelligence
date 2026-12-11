@@ -19,16 +19,19 @@ An end-to-end, **$0.00/month** analytics engineering pipeline that ingests **2.3
 
 ## Architecture at a Glance
 
-```text
-Socrata (Permits 3syk-w9eu + Zoning edir-dcnf) + TxDOT AADT + US Census ZBP
-   │  uv (PEP 723) -> Snappy Parquet -> BigQuery batch loads ($0, no insertAll)
-   ▼
-BigQuery `raw`  ──▶  dbt `staging` (deduped, snake_case)  ──▶  dbt `marts` (<10 MB)
-                                                                 │
-                     ┌───────────────────────────────────────────┴──────────────────┐
-                     ▼                                                              ▼
-              Looker Studio                                              Tremor + Leaflet App
-         (live BigQuery marts)                                    (static JSON export -> GitHub Pages)
+```mermaid
+flowchart LR
+    SRC["City of Austin Socrata + TxDOT AADT + US Census ZBP"]
+    ING["uv Python + PyArrow Parquet Batch Load"]
+    RAW["BigQuery raw"]
+    STG["dbt staging"]
+    MRT["dbt marts"]
+    LS["Looker Studio Live BI"]
+    GH["Tremor + Leaflet Web App on GitHub Pages"]
+
+    SRC --> ING --> RAW --> STG --> MRT
+    MRT --> LS
+    MRT -->|"Static JSON + ZCTA GeoJSON"| GH
 ```
 
 ---

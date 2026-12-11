@@ -2,27 +2,38 @@
 
 ## End-to-End Pipeline Flow
 
-```text
-City of Austin Open Data (Socrata 3syk-w9eu + edir-dcnf)
-TxDOT AADT (ArcGIS REST) + US Census ZBP (2022 Bulk ZIPs)
-   │
-   │  PEP 723 uv scripts (httpx + PyArrow -> Snappy Parquet)
-   │  Free batch load via bigquery.Client().load_table_from_file()
-   ▼
-BigQuery `raw` (`atx-permits-dw-prod.raw`)
-   │  austin_issued_permits (DAY(_ingested_at) partitioned)
-   │  austin_txdot_aadt | austin_zoning_cases | austin_census_zbp
-   ▼
-dbt `staging` (or `dev_sandbox` in dev)
-   │  stg_austin_permits (incremental merge, MONTH(issue_date) partitioned)
-   │  stg_austin_txdot_aadt | stg_austin_zoning_cases | stg_austin_census_zbp
-   ▼
-dbt `marts` (or `dev_sandbox` in dev)
-   │  mart_zip_permit_velocity | mart_zip_business_growth | mart_ev_park_site_opportunities
-   ├──────────────────────────────────────────┐
-   ▼                                          ▼
-Looker Studio (Live BigQuery)        Tremor + Leaflet Static App (`dashboard/`)
-                                     Exported JSON -> GitHub Pages ($0/mo public)
+```mermaid
+flowchart TD
+    subgraph Sources["Free Public Sources"]
+        S1["Austin Permits - Socrata 3syk-w9eu"]
+        S2["Austin Zoning Cases - Socrata edir-dcnf"]
+        S3["TxDOT AADT Traffic - ArcGIS REST"]
+        S4["US Census 2022 ZBP + TIGERweb ZCTA"]
+    end
+
+    subgraph Ingest["GitHub Actions + uv Batch Ingest"]
+        L1["load_permits.py - Snappy Parquet"]
+        L2["load_enrichments.py - Snappy Parquet"]
+    end
+
+    subgraph BQ["Google BigQuery - atx-permits-dw-prod"]
+        R["raw.* - DAY _ingested_at partitioned"]
+        STG["staging.* or dev_sandbox - MONTH issue_date partitioned"]
+        MRT["marts.* or dev_sandbox - Pre-aggregated <10 MB"]
+    end
+
+    subgraph BI["Dual BI Layer"]
+        LS["Looker Studio - Live BigQuery"]
+        TR["Tremor + Leaflet App - GitHub Pages"]
+    end
+
+    S1 --> L1 --> R
+    S2 --> L2 --> R
+    S3 --> L2
+    S4 --> L2
+    R --> STG --> MRT
+    MRT --> LS
+    MRT -->|"export_marts.py Static JSON"| TR
 ```
 
 ## Why Each Tool Was Chosen
