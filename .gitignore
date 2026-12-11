@@ -20,11 +20,13 @@ dbt/profiles.yml
 .env
 .env.*
 
-# OS
+# OS & Editor
 .DS_Store
 Thumbs.db
+.vscode/
 
-# Dashboard
+# Dashboard / Stray root lockfile
+/package-lock.json
 dashboard/node_modules/
 dashboard/dist/
 dashboard/public/data/*.json
