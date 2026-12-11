@@ -352,13 +352,28 @@ export function App() {
   }, []);
 
   const getEvZipStyle = useCallback(
-    (_zip: string, isSelected: boolean) => ({
-      color: isSelected ? "#065f46" : "#64748b",
-      weight: isSelected ? 2.5 : 1,
-      fillColor: isSelected ? "#10b981" : "#cbd5e1",
-      fillOpacity: isSelected ? 0.16 : 0.04,
-    }),
-    []
+    (zip: string, isSelected: boolean) => {
+      const z = evZipByCode.get(zip);
+      const topScore = z?.topScore;
+      const fillColor =
+        topScore === undefined
+          ? "#94a3b8"
+          : topScore >= 75
+          ? "#059669"
+          : topScore >= 55
+          ? "#0284c7"
+          : topScore >= 35
+          ? "#d97706"
+          : "#64748b";
+      const isDimmed = (selectedZip && !isSelected) || topScore === undefined;
+      return {
+        color: isSelected ? "#0f172a" : "#475569",
+        weight: isSelected ? 2.5 : 1.25,
+        fillColor,
+        fillOpacity: isSelected ? 0.38 : isDimmed ? 0.05 : 0.2,
+      };
+    },
+    [evZipByCode, selectedZip]
   );
 
   const getEvZipTooltip = useCallback(
@@ -539,8 +554,10 @@ export function App() {
               <Card className="lg:col-span-7">
                 <Flex justifyContent="between" alignItems="center" className="mb-3">
                   <div>
-                    <Title>Candidate EV Park Map (~1.1 km Grid)</Title>
-                    <Text>Click any pin to cross-filter KPIs &amp; detail table. Green = Prime Candidate.</Text>
+                    <Title>Candidate EV Park Map (~1.1 km Grid &amp; ZIP Borders)</Title>
+                    <Text>
+                      ZIP borders &amp; pins colored by tier (Green &ge;75 Prime, Blue 55–74 High, Amber 35–54 Emerging). Click a ZIP or pin to cross-filter.
+                    </Text>
                   </div>
                   <MapPin className="w-5 h-5 text-emerald-600" />
                 </Flex>
