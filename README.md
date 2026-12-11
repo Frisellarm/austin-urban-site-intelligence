@@ -2,6 +2,8 @@
 
 An end-to-end, **$0.00/month** cloud analytics engineering pipeline tracking municipal construction permit volume, review/approval latency, permitted valuation, square footage, and housing unit growth across Austin ZIP codes and City Council districts.
 
+> **Live Looker Studio Report:** [Austin Permitting & EV Park Growth Dashboard](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d) (backed by `atx-permits-dw-prod.marts.*`)
+
 ## Architecture
 
 ```
@@ -165,6 +167,14 @@ cd dashboard
 npm run build
 npm run preview   # serves dist/ at http://localhost:4173
 ```
+
+### 5. Looker Studio Report
+
+- **Report URL:** [Austin Permitting & Growth Bottleneck Engine (Looker Studio)](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d)
+- **BigQuery Data Sources (`marts` dataset):**
+  - `atx-permits-dw-prod.marts.mart_ev_park_site_opportunities` (EV Park grid candidates & scores)
+  - `atx-permits-dw-prod.marts.mart_zip_business_growth` (ZIP choropleth, latency, zoning, traffic & Census ZBP)
+  - `atx-permits-dw-prod.marts.mart_zip_permit_velocity` (Monthly & rolling 90-day permit velocity trends)
 
 ## Hosting Options ($0.00/month)
 
