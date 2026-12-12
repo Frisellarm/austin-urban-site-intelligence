@@ -10,6 +10,7 @@ Instructions for AI coding assistants (Antigravity, Codex, Claude Code, Cursor) 
   - `raw.austin_issued_permits` is partitioned by `DAY(_ingested_at)` and clustered by `permit_number, issue_date`.
   - `stg_austin_permits` is partitioned by `MONTH(issue_date)` (historical permits go back to 1921, which exceeds BigQuery's partition limit under `DAY` partitioning) and clustered by `original_zip, permit_class_mapped, permit_type`.
 - **Query Caps:** Preserve `maximum_bytes_billed` in `dbt/profiles.yml.example` (`5 GiB`) and `dashboard/scripts/export_marts.py` (`100 MB`).
+- **No DML (`MERGE`/`UPDATE`/`DELETE`):** Keep `atx-permits-dw-prod` compatible with BigQuery Sandbox (no billing account attached) by materializing dbt models as `table` (`CREATE OR REPLACE TABLE` DDL) rather than incremental `MERGE`.
 - **Sandbox Isolation:** Never write experimental changes to `raw`, `staging`, or `marts`. Use `--target dev` (`dev_sandbox`, or override via `DBT_DATASET=<your_name>_dev`).
 
 ## 2. Ingestion Rules (`ingest/`)

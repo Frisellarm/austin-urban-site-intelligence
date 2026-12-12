@@ -1,9 +1,6 @@
 unit_tests:
   - name: test_stg_austin_permits_dedup_and_cleaning
     model: stg_austin_permits
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('austin_open_data', 'austin_issued_permits')
         rows:
