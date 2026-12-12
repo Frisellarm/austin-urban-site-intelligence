@@ -1,9 +1,6 @@
 {{
     config(
-        materialized = "incremental",
-        unique_key = "permit_number",
-        incremental_strategy = "merge",
-        on_schema_change = "sync_all_columns",
+        materialized = "table",
         partition_by = {
             "field": "issue_date",
             "data_type": "date",
@@ -15,13 +12,14 @@
 
 /*
   Staging model for City of Austin Issued Construction Permits (Socrata 3syk-w9eu).
-  - Prunes raw partitions via _ingested_at during incremental runs.
-  - Deduplicates by permit_number, retaining the latest _ingested_at / socrata_updated_at.
+  - Materialized as a full CREATE OR REPLACE TABLE (DDL) so BigQuery Sandbox projects
+    without an attached billing account never hit DML (MERGE) restrictions.
+  - Deduplicates by permit_number, retaining the latest _ingested_at / statusdate / socrata_updated_at.
   - Normalizes ZIP codes, validates coordinate/valuation/district bounds, and safely
     calculates approval_latency_days (guarding against ~860 inverted Socrata dates).
 */
 
-WITH source_pruned AS (
+WITH source_filtered AS (
     SELECT
         permit_number,
         permittype,
@@ -50,12 +48,6 @@ WITH source_pruned AS (
     FROM {{ source('austin_open_data', 'austin_issued_permits') }}
     WHERE permit_number IS NOT NULL
       AND TRIM(permit_number) != ''
-    {% if is_incremental() %}
-      AND _ingested_at >= TIMESTAMP_SUB(
-          CURRENT_TIMESTAMP(),
-          INTERVAL {{ var('lookback_days', 15) }} DAY
-      )
-    {% endif %}
 ),
 
 deduplicated AS (
@@ -65,7 +57,7 @@ deduplicated AS (
             PARTITION BY TRIM(permit_number)
             ORDER BY _ingested_at DESC, statusdate DESC, socrata_updated_at DESC
         ) AS _row_num
-    FROM source_pruned
+    FROM source_filtered
 ),
 
 cleaned AS (

@@ -26,7 +26,7 @@ models:
       columns: true
     staging:
       +schema: staging
-      +materialized: incremental
+      +materialized: table
     marts:
       +schema: marts
       +materialized: table
