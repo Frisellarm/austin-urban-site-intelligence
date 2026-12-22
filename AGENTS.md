@@ -10,8 +10,8 @@ Instructions for AI coding assistants (Antigravity, Codex, Claude Code, Cursor) 
   - `raw.austin_issued_permits` is partitioned by `DAY(_ingested_at)` and clustered by `permit_number, issue_date`.
   - `stg_austin_permits` is partitioned by `MONTH(issue_date)` (historical permits go back to 1921, which exceeds BigQuery's partition limit under `DAY` partitioning) and clustered by `original_zip, permit_class_mapped, permit_type`.
 - **Query Caps:** Preserve `maximum_bytes_billed` in `dbt/profiles.yml.example` (`5 GiB`) and `dashboard/scripts/export_marts.py` (`100 MB`).
-- **No DML (`MERGE`/`UPDATE`/`DELETE`):** Keep `atx-permits-dw-prod` compatible with BigQuery Sandbox (no billing account attached) by materializing dbt models as `table` (`CREATE OR REPLACE TABLE` DDL) rather than incremental `MERGE`.
-- **Sandbox Isolation:** Never write experimental changes to `raw`, `staging`, or `marts`. Use `--target dev` (`dev_sandbox`, or override via `DBT_DATASET=<your_name>_dev`).
+- **Two Separate dbt Projects & Profiles:** Keep `dbt/` (`atx_permits` profile, pure BigQuery SQL with `CREATE OR REPLACE TABLE` DDL and no DML so Sandbox never fails) separate from `dbt_duckdb/` (`atx_permits_duckdb` profile, pure DuckDB SQL + YAML `snapshots/snapshots.yml` + `snapshot_changes` macro in `dbt_duckdb/local_warehouse.duckdb`).
+- **Sandbox & Local Isolation:** Never write experimental BigQuery changes to `raw`, `staging`, or `marts`. Use `--target dev` (`dev_sandbox`, or `DBT_DATASET=<your_name>_dev`) in `dbt/`, or run offline experiments in `dbt_duckdb/`.
 
 ## 2. Ingestion Rules (`ingest/`)
 
@@ -40,5 +40,7 @@ Instructions for AI coding assistants (Antigravity, Codex, Claude Code, Cursor) 
 - Every PR description must state **what** changed, **why**, any **BigQuery schema/`--full-refresh` impact**, and **verification commands/results**.
 - Run the relevant checks before finishing:
   - Ingestion: `uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 100`
-  - dbt: `cd dbt && uvx --from dbt-core --with dbt-bigquery dbt parse --no-partial-parse --profiles-dir . --target dev`
+  - dbt (BigQuery flow): `cd dbt && uvx --from dbt-core --with dbt-bigquery dbt parse --no-partial-parse --profiles-dir . --target prod`
+  - dbt (DuckDB flow): `cd dbt_duckdb && uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local`
   - Dashboard: `cd dashboard && npm run build`
+  - Clone helpers: `uv run scripts/duckdb_clone_env.py clone --dry-run` and `uv run scripts/bq_clone_env.py clone --target-dataset pr_test_dev --dry-run`

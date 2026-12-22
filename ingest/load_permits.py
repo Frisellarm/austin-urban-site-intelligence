@@ -1,6 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
+#     "duckdb>=1.1.0",
 #     "google-cloud-bigquery>=3.25.0",
 #     "httpx>=0.27.0",
 #     "pyarrow>=17.0.0",
@@ -38,6 +39,8 @@ import yaml
 from dotenv import find_dotenv, load_dotenv
 from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
+
+from duckdb_loader import DEFAULT_DUCKDB_PATH, load_parquet_to_duckdb, query_duckdb_high_watermark
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
 
@@ -237,6 +240,7 @@ def resolve_window(
     dataset_id: str,
     table_id: str,
     location: str,
+    duckdb_path: Path | None = None,
 ) -> tuple[str, str | None]:
     """Determine load mode and Socrata $where filter from CLI flags, YAML config, and BQ HWM."""
     if args.full_refresh:
@@ -266,19 +270,28 @@ def resolve_window(
         overlap_days = int(wm_cfg.get("overlap_days", 7))
         use_hwm = bool(wm_cfg.get("use_table_high_watermark", True))
 
-        # Explicit --lookback-days or --dry-run skips querying BigQuery for the stored watermark.
+        # Explicit --lookback-days or --dry-run skips querying the warehouse for the stored watermark.
         if use_hwm and args.lookback_days is None and not args.dry_run:
-            hwm = query_table_high_watermark(
-                project_id=project_id,
-                dataset_id=dataset_id,
-                table_id=table_id,
-                location=location,
-                scan_partition_days=int(wm_cfg.get("table_scan_partition_days", 60)),
-            )
+            if args.target == "duckdb" and duckdb_path is not None:
+                hwm = query_duckdb_high_watermark(
+                    db_path=duckdb_path,
+                    schema_name=dataset_id,
+                    table_name=table_id,
+                    scan_partition_days=int(wm_cfg.get("table_scan_partition_days", 60)),
+                )
+            else:
+                hwm = query_table_high_watermark(
+                    project_id=project_id,
+                    dataset_id=dataset_id,
+                    table_id=table_id,
+                    location=location,
+                    scan_partition_days=int(wm_cfg.get("table_scan_partition_days", 60)),
+                )
             if hwm is not None:
                 since_date = hwm - dt.timedelta(days=overlap_days)
                 logger.info(
-                    "Resolved BigQuery high watermark=%s (applying %dd overlap -> since=%s)",
+                    "Resolved %s high watermark=%s (applying %dd overlap -> since=%s)",
+                    args.target,
                     hwm.isoformat(),
                     overlap_days,
                     since_date.isoformat(),
@@ -504,6 +517,18 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_CONFIG_PATH,
         help=f"Path to YAML config file (default: {DEFAULT_CONFIG_PATH}).",
     )
+    parser.add_argument(
+        "--target",
+        choices=["bigquery", "duckdb"],
+        default="bigquery",
+        help="Destination warehouse backend (default: bigquery).",
+    )
+    parser.add_argument(
+        "--duckdb-path",
+        type=Path,
+        default=None,
+        help=f"Local DuckDB database path when --target duckdb (default: {DEFAULT_DUCKDB_PATH}).",
+    )
     parser.add_argument("--project-id", default=None, help="Override BigQuery project ID.")
     parser.add_argument("--dataset", default=None, help="Override BigQuery raw dataset.")
     parser.add_argument("--table", default=None, help="Override BigQuery raw table.")
@@ -568,9 +593,10 @@ def main() -> None:
 
     ingested_at = dt.datetime.now(dt.timezone.utc)
     batch_id = f"{ingested_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
+    duckdb_path = args.duckdb_path or Path(os.environ.get("DUCKDB_PATH") or str(DEFAULT_DUCKDB_PATH))
 
     bq_client: bigquery.Client | None = None
-    if not args.dry_run:
+    if not args.dry_run and args.target == "bigquery":
         bq_client = bigquery.Client(project=project_id, location=location)
         ensure_dataset_exists(
             client=bq_client,
@@ -587,7 +613,35 @@ def main() -> None:
         dataset_id=dataset_id,
         table_id=table_id,
         location=location,
+        duckdb_path=duckdb_path,
     )
+
+    def _load_target(parquet_file: Path) -> None:
+        if args.dry_run:
+            logger.info("Dry-run enabled; skipping %s load.", args.target)
+            return
+        if args.target == "duckdb":
+            load_parquet_to_duckdb(
+                db_path=duckdb_path,
+                schema_name=dataset_id,
+                table_name=table_id,
+                parquet_path=parquet_file,
+                full_refresh=args.full_refresh,
+            )
+            return
+        assert bq_client is not None
+        load_parquet_to_bigquery(
+            client=bq_client,
+            parquet_path=parquet_file,
+            project_id=project_id,
+            dataset_id=dataset_id,
+            table_id=table_id,
+            location=location,
+            partition_field=partition_field,
+            partition_type=partition_type,
+            clustering_fields=clustering_fields,
+            full_refresh=args.full_refresh,
+        )
 
     if args.output_parquet is not None:
         args.output_parquet.parent.mkdir(parents=True, exist_ok=True)
@@ -602,19 +656,8 @@ def main() -> None:
             max_pages=args.max_pages,
         )
         logger.info("Wrote %d rows to %s (batch_id=%s)", row_count, args.output_parquet, batch_id)
-        if bq_client is not None and row_count > 0:
-            load_parquet_to_bigquery(
-                client=bq_client,
-                parquet_path=args.output_parquet,
-                project_id=project_id,
-                dataset_id=dataset_id,
-                table_id=table_id,
-                location=location,
-                partition_field=partition_field,
-                partition_type=partition_type,
-                clustering_fields=clustering_fields,
-                full_refresh=args.full_refresh,
-            )
+        if row_count > 0:
+            _load_target(args.output_parquet)
     else:
         with tempfile.TemporaryDirectory() as tmp_dir:
             parquet_path = Path(tmp_dir) / "austin_issued_permits.parquet"
@@ -630,23 +673,9 @@ def main() -> None:
             )
             logger.info("Extracted %d rows into temporary Parquet (batch_id=%s).", row_count, batch_id)
             if row_count == 0:
-                logger.info("Zero rows matched filter; skipping BigQuery load.")
+                logger.info("Zero rows matched filter; skipping %s load.", args.target)
                 return
-            if bq_client is None:
-                logger.info("Dry-run enabled; skipping BigQuery load.")
-                return
-            load_parquet_to_bigquery(
-                client=bq_client,
-                parquet_path=parquet_path,
-                project_id=project_id,
-                dataset_id=dataset_id,
-                table_id=table_id,
-                location=location,
-                partition_field=partition_field,
-                partition_type=partition_type,
-                clustering_fields=clustering_fields,
-                full_refresh=args.full_refresh,
-            )
+            _load_target(parquet_path)
 
 
 if __name__ == "__main__":

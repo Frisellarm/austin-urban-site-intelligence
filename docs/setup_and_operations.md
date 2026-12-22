@@ -15,7 +15,30 @@
 
 ## Local Pipeline Execution
 
-### 1. Ingestion
+### 1. Local DuckDB Flow (`dbt_duckdb/`, Profile: `atx_permits_duckdb`)
+
+Run the standalone DuckDB pipeline (`ingest` → `dbt_duckdb/local_warehouse.duckdb` `raw` → `staging` → `snapshots` → `marts` → Tremor dashboard) locally with **native DuckDB SQL**, **zero BigQuery calls**, and full `MERGE` DML snapshot history:
+
+```bash
+# 1. Extract & load permits + enrichments into dbt_duckdb/local_warehouse.duckdb (raw.*)
+uv run ingest/load_permits.py --target duckdb --full-refresh   # or incremental without --full-refresh
+uv run ingest/load_enrichments.py --target duckdb
+
+# 2. Run dbt source freshness, staging, YAML snapshots, marts, and tests locally
+cp dbt_duckdb/profiles.yml.example dbt_duckdb/profiles.yml
+cd dbt_duckdb
+uvx --from dbt-core --with dbt-duckdb dbt source freshness --profiles-dir . --target local
+uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local
+
+# 3. Export local DuckDB marts & launch the Tremor + Leaflet UI
+cd ..
+uv run dashboard/scripts/export_marts.py --target local
+cd dashboard && npm install && npm run dev   # http://localhost:5173
+```
+
+---
+
+### 2. Cloud Ingestion (BigQuery)
 
 ```bash
 # Dry-run Socrata permit extraction (no BigQuery write)
@@ -34,7 +57,7 @@ uv run ingest/load_permits.py --since 2026-10-01 --until 2026-11-01
 uv run ingest/load_enrichments.py
 ```
 
-### 2. dbt (`dev_sandbox` vs. `prod`)
+### 3. dbt (`dev_sandbox` vs. `prod` on BigQuery)
 
 ```bash
 cp dbt/profiles.yml.example dbt/profiles.yml
@@ -48,7 +71,7 @@ uvx --from dbt-core --with dbt-bigquery dbt source freshness --profiles-dir . --
 uvx --from dbt-core --with dbt-bigquery dbt build --profiles-dir . --target prod
 ```
 
-### 3. Local Tremor Dashboard
+### 4. Local Tremor Dashboard (from BigQuery)
 
 ```bash
 # Export live BigQuery marts + refresh 49 Austin ZIP GeoJSON polygons
@@ -81,6 +104,10 @@ npm run build && npm run preview   # http://localhost:4173
 1. **[nightly_pipeline.yml](../.github/workflows/nightly_pipeline.yml):** Runs daily at `07:00 UTC` (plus manual `workflow_dispatch` with `environment`, `full_refresh`, `since`, `until`, `skip_enrichments`).
 2. **[deploy_pages.yml](../.github/workflows/deploy_pages.yml):** Exports fresh `marts` data from BigQuery into memory on the runner (never committing JSON snapshots to `main`), builds `dashboard/dist`, and deploys to **GitHub Pages** (`https://frisellarm.github.io/austin-urban-site-intelligence/`).
    - **To enable on a public repo ($0/mo):** Make the repo **Public** under **Settings → General → Danger Zone**, then go to **Settings → Pages → Source** and select **GitHub Actions**.
+3. **[ci_clone_prod_to_dev.yml](../.github/workflows/ci_clone_prod_to_dev.yml):** Runs on every PR into `main` (and via manual `workflow_dispatch`):
+   - **DuckDB DML CI (always on, zero secrets required):** Builds a baseline DuckDB warehouse, clones it to `pr_<number>_dev.duckdb` via [duckdb_clone_env.py](../scripts/duckdb_clone_env.py), runs incremental ingestion + full DML `dbt build` (`snapshots.yml`, 14d audit log, tests), exports marts, builds the Vite dashboard, parses BigQuery `dbt/`, and cleans up the temporary `.duckdb` clone.
+   - **Optional BigQuery Clone (auto-skips if unconfigured):** Only runs [bq_clone_env.py](../scripts/bq_clone_env.py) when `GCP_SA_KEY`, `GCP_PROJECT_ID`, and `ENABLE_BQ_PR_CLONE='true'` (or manual `run_bigquery_clone=true`) are set.
+4. **[ci_cleanup_dev_clone.yml](../.github/workflows/ci_cleanup_dev_clone.yml):** Triggers automatically when a PR is merged or closed (`pull_request: types: [closed]`) to clean up ephemeral DuckDB clones and (if BigQuery dev env vars/secrets are configured) delete `pr_<number>_dev`, while refusing to touch `local_warehouse.duckdb`, `raw`, `staging`, `marts`, or `snapshots`.
 
 ---
 

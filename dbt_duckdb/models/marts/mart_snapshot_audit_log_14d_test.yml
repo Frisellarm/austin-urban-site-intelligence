@@ -1,0 +1,100 @@
+unit_tests:
+  - name: test_mart_snapshot_audit_log_14d_diff_and_window
+    model: mart_snapshot_audit_log_14d
+    given:
+      - input: ref('snap_austin_permits')
+        rows:
+          # Old baseline outside 14d window -> excluded
+          - permit_number: "P-OLD"
+            permit_class_mapped: "Residential"
+            original_zip: "78704"
+            council_district: 9
+            status_current: "Active"
+            status_date: "2026-01-01"
+            expires_date: "2026-07-01"
+            total_job_valuation: 100000.0
+            housing_units: 1
+            dbt_valid_from: "2026-01-02T07:00:00Z"
+            dbt_valid_to: "2026-01-10T07:00:00Z"
+          - permit_number: "P-OLD"
+            permit_class_mapped: "Residential"
+            original_zip: "78704"
+            council_district: 9
+            status_current: "Final"
+            status_date: "2026-01-09"
+            expires_date: "2026-07-01"
+            total_job_valuation: 100000.0
+            housing_units: 1
+            dbt_valid_from: "2026-01-10T07:00:00Z"
+            dbt_valid_to: null
+          # Recent transition inside 14d relative to max_changed_at -> included
+          - permit_number: "P-RECENT"
+            permit_class_mapped: "Commercial"
+            original_zip: "78701"
+            council_district: 9
+            status_current: "Active"
+            status_date: "2026-12-10"
+            expires_date: "2027-06-01"
+            total_job_valuation: 250000.0
+            housing_units: 0
+            dbt_valid_from: "2026-12-15T07:00:00Z"
+            dbt_valid_to: "2026-12-20T07:00:00Z"
+          - permit_number: "P-RECENT"
+            permit_class_mapped: "Commercial"
+            original_zip: "78701"
+            council_district: 9
+            status_current: "Final"
+            status_date: "2026-12-20"
+            expires_date: "2027-06-01"
+            total_job_valuation: 275000.0
+            housing_units: 0
+            dbt_valid_from: "2026-12-20T07:00:00Z"
+            dbt_valid_to: null
+      - input: ref('snap_austin_zoning_cases')
+        rows:
+          - folder_rsn: "Z-100"
+            case_number: "C14-2026-0099"
+            zip_code: "78702"
+            council_district: 3
+            detailed_status: "Pending Review"
+            proposed_zoning: "CS-MU"
+            proposed_land_use: "Mixed Use"
+            status_date: "2026-12-12"
+            final_date: null
+            is_active_zoning_case: true
+            dbt_valid_from: "2026-12-12T07:00:00Z"
+            dbt_valid_to: "2026-12-21T07:00:00Z"
+          - folder_rsn: "Z-100"
+            case_number: "C14-2026-0099"
+            zip_code: "78702"
+            council_district: 3
+            detailed_status: "Approved"
+            proposed_zoning: "CS-MU-V"
+            proposed_land_use: "Mixed Use"
+            status_date: "2026-12-21"
+            final_date: "2026-12-21"
+            is_active_zoning_case: true
+            dbt_valid_from: "2026-12-21T07:00:00Z"
+            dbt_valid_to: null
+      - input: ref('snap_austin_txdot_aadt')
+        rows: []
+    expect:
+      rows:
+        - audit_id: "Zoning Cases|Z-100|v2"
+          dataset_name: "Zoning Cases"
+          record_key: "Z-100"
+          secondary_label: "C14-2026-0099"
+          zip_code: "78702"
+          version_number: 2
+          change_type: "UPDATED"
+          changed_fields: "detailed_status, proposed_zoning, status_date, final_date"
+          is_current: true
+        - audit_id: "Permits|P-RECENT|v2"
+          dataset_name: "Permits"
+          record_key: "P-RECENT"
+          secondary_label: "Commercial"
+          zip_code: "78701"
+          version_number: 2
+          change_type: "UPDATED"
+          changed_fields: "status_current, status_date, total_job_valuation"
+          is_current: true

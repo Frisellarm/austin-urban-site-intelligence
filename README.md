@@ -41,7 +41,7 @@ flowchart LR
 - **Strict $0.00/month Cloud Footprint:** BigQuery batch Parquet loads only, `MONTH(issue_date)` + `DAY(_ingested_at)` partitioning, per-query byte caps, and GitHub Actions serverless cron (`07:00 UTC`).
 - **Real-World Incremental Watermarking:** Filters Socrata on `issue_date` + `statusdate` (~12k rows/14d instead of all 2.39M rows, since Austin's Socrata ETL resets `:updated_at` across the whole dataset on republish).
 - **Production Data Quality:** `stg_austin_permits` isolates ~860 inverted source dates, enforces `snake_case`, persists BigQuery column descriptions (`persist_docs`), and runs **22 schema tests + 4 dbt unit tests**.
-- **Isolated Environments:** `dev` targets `dev_sandbox` (overridable via `DBT_DATASET`); `prod` routes directly to `raw`, `staging`, and `marts`.
+- **Two Separate dbt Flows & Profiles:** Cloud `dbt/` (`atx_permits` profile: BigQuery `dev_sandbox` / `prod` DDL-only models) and local `dbt_duckdb/` (`atx_permits_duckdb` profile: native DuckDB SQL + YAML SCD Type 2 snapshots in `dbt_duckdb/snapshots/snapshots.yml` + `snapshot_changes` macro).
 
 ---
 
@@ -66,8 +66,13 @@ Detailed context on why each component and design decision was chosen lives in [
 # 1. Dry-run Socrata permit ingestion (reads SOCRATA_APP_TOKEN from .env if present)
 uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 100
 
-# 2. Export live BigQuery marts & run the local Tremor dashboard (requires gcloud ADC)
-uv run dashboard/scripts/export_marts.py --target prod
+# 2. Or run the standalone local DuckDB flow (raw + DuckDB SQL + YAML snapshots)
+uv run ingest/load_permits.py --target duckdb --lookback-days 30
+uv run ingest/load_enrichments.py --target duckdb
+cd dbt_duckdb && uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local && cd ..
+
+# 3. Export marts (from local DuckDB or live BigQuery) & run the Tremor dashboard
+uv run dashboard/scripts/export_marts.py --target local   # or --target prod (requires gcloud ADC)
 cd dashboard && npm install && npm run dev   # http://localhost:5173
 ```
 

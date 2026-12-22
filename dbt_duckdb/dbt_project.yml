@@ -1,0 +1,32 @@
+name: "atx_permits_duckdb"
+version: "1.0.0"
+config-version: 2
+
+profile: "atx_permits_duckdb"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  atx_permits_duckdb:
+    +persist_docs:
+      relation: true
+      columns: true
+    staging:
+      +schema: staging
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table
+
+snapshots:
+  atx_permits_duckdb:
+    +schema: snapshots

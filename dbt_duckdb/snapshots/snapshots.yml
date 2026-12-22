@@ -1,0 +1,60 @@
+version: 2
+
+snapshots:
+  - name: snap_austin_zoning_cases
+    description: >
+      SCD Type 2 snapshot of City of Austin zoning/rezoning cases (edir-dcnf).
+      Preserves status transitions and proposed zoning updates across nightly loads.
+    relation: ref('stg_austin_zoning_cases')
+    config:
+      schema: snapshots
+      unique_key: folder_rsn
+      strategy: check
+      check_cols:
+        - detailed_status
+        - existing_zoning
+        - proposed_zoning
+        - existing_land_use
+        - proposed_land_use
+        - status_date
+        - final_date
+        - is_active_zoning_case
+        - is_commercial_or_mixed_use_rezoning
+      hard_deletes: invalidate
+
+  - name: snap_austin_permits
+    description: >
+      SCD Type 2 snapshot of issued City of Austin construction permits tracking
+      status transitions, expiration extensions, and valuation/housing unit edits
+      without storing wide free-text description payloads.
+    relation: ref('eph_austin_permits_snapshot_src')
+    config:
+      schema: snapshots
+      unique_key: permit_number
+      strategy: check
+      check_cols:
+        - status_current
+        - status_date
+        - expires_date
+        - issue_date
+        - total_job_valuation
+        - total_new_add_sqft
+        - housing_units
+        - permit_class_mapped
+        - work_class
+      hard_deletes: invalidate
+
+  - name: snap_austin_txdot_aadt
+    description: >
+      SCD Type 2 snapshot of TxDOT Austin-metro road segment traffic counts (AADT)
+      capturing year-over-year corridor traffic updates.
+    relation: ref('stg_austin_txdot_aadt')
+    config:
+      schema: snapshots
+      unique_key: object_id
+      strategy: check
+      check_cols:
+        - aadt_current
+        - extract_date
+        - is_major_corridor
+      hard_deletes: invalidate

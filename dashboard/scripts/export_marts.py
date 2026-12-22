@@ -1,16 +1,18 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
+#     "duckdb>=1.1.0",
 #     "google-cloud-bigquery>=3.25.0",
 #     "httpx>=0.27.0",
 #     "python-dotenv>=1.0.1",
 # ]
 # ///
-"""Export pre-aggregated BigQuery mart tables to static JSON for the local Tremor dashboard.
+"""Export pre-aggregated mart tables to static JSON for the local Tremor dashboard.
 
+Supports both BigQuery (`--target prod` / `--target dev`) and local DuckDB (`--target local`).
 Cost Guardrails ($0.00/mo):
 - Queries ONLY the small pre-aggregated `marts` tables (or `dev_sandbox` for --target dev).
-- Never scans `raw` or `staging`, and enforces maximum_bytes_billed (100 MB) per query.
+- Never scans `raw` or `staging`, and enforces maximum_bytes_billed (100 MB) on BigQuery.
 """
 
 from __future__ import annotations
@@ -22,9 +24,12 @@ import os
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import httpx
 from dotenv import find_dotenv, load_dotenv
 from google.cloud import bigquery
+
+DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parents[2] / "dbt_duckdb" / "local_warehouse.duckdb"
 
 TIGERWEB_ZCTA_URL = (
     "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/"
@@ -69,7 +74,7 @@ MART_QUERIES = {
             zip_stretch_and_dine_amenities_est,
             ev_park_opportunity_score,
             site_tier
-        FROM `{project}.{dataset}.mart_ev_park_site_opportunities`
+        FROM {table_prefix}mart_ev_park_site_opportunities{table_suffix}
         ORDER BY ev_park_opportunity_score DESC
     """,
     "zip_business_growth": """
@@ -103,13 +108,13 @@ MART_QUERIES = {
             fitness_recreation_est,
             stretch_and_dine_amenities_est,
             housing_units_per_100_businesses
-        FROM `{project}.{dataset}.mart_zip_business_growth`
+        FROM {table_prefix}mart_zip_business_growth{table_suffix}
         ORDER BY commercial_valuation_24m DESC
     """,
     "zip_permit_velocity": """
         SELECT
             velocity_id,
-            FORMAT_DATE('%Y-%m-%d', issue_month) AS issue_month,
+            {issue_month_str_expr} AS issue_month,
             calendar_year,
             original_zip,
             council_district,
@@ -128,9 +133,44 @@ MART_QUERIES = {
             rolling_90d_total_job_valuation,
             rolling_90d_total_housing_units,
             is_trailing_90d_period
-        FROM `{project}.{dataset}.mart_zip_permit_velocity`
-        WHERE issue_month >= DATE_SUB(CURRENT_DATE(), INTERVAL 36 MONTH)
+        FROM {table_prefix}mart_zip_permit_velocity{table_suffix}
+        WHERE issue_month >= {cutoff_date_expr}
         ORDER BY issue_month ASC, original_zip ASC
+    """,
+}
+
+DUCKDB_AUDIT_QUERIES = {
+    "audit_log_14d": """
+        SELECT
+            audit_id,
+            dataset_name,
+            snapshot_table,
+            record_key,
+            secondary_label,
+            zip_code,
+            council_district,
+            version_number,
+            change_type,
+            changed_at,
+            STRFTIME(CAST(changed_date AS DATE), '%Y-%m-%d') AS changed_date,
+            changed_fields,
+            change_summary,
+            is_current
+        FROM "{dataset}".mart_snapshot_audit_log_14d
+        ORDER BY changed_at DESC
+        LIMIT 500
+    """,
+    "snapshot_health": """
+        SELECT
+            dataset_name,
+            snapshot_table,
+            total_versions,
+            active_records,
+            historical_versions,
+            changes_last_14d,
+            latest_snapshot_at
+        FROM "{dataset}".mart_snapshot_health
+        ORDER BY active_records DESC
     """,
 }
 
@@ -176,10 +216,16 @@ def fetch_zip_boundaries(zip_codes: list[str], output_path: Path) -> int:
 
 def main() -> None:
     load_dotenv(find_dotenv(usecwd=True), override=False)
-    parser = argparse.ArgumentParser(description="Export BigQuery marts to JSON for local Tremor dashboard.")
+    parser = argparse.ArgumentParser(description="Export BigQuery or local DuckDB marts to JSON for the Tremor dashboard.")
     parser.add_argument("--project-id", default=os.environ.get("GCP_PROJECT_ID", "atx-permits-dw-prod"))
-    parser.add_argument("--target", choices=["prod", "dev"], default="prod")
-    parser.add_argument("--dataset", default=None, help="Override BigQuery dataset (defaults to marts for prod, dev_sandbox for dev).")
+    parser.add_argument("--target", choices=["prod", "dev", "local"], default="prod")
+    parser.add_argument(
+        "--duckdb-path",
+        type=Path,
+        default=None,
+        help=f"Local DuckDB database path when --target local (default: {DEFAULT_DUCKDB_PATH}).",
+    )
+    parser.add_argument("--dataset", default=None, help="Override BigQuery dataset or DuckDB schema (defaults to marts for prod/local, dev_sandbox for dev).")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument(
         "--boundaries-only",
@@ -201,29 +247,71 @@ def main() -> None:
         fetch_zip_boundaries(sorted(zip_codes), args.output_dir / "austin_zip_boundaries.geojson")
         return
 
-    dataset = args.dataset or ("marts" if args.target == "prod" else "dev_sandbox")
-    client = bigquery.Client(project=args.project_id, location="US")
-    job_config = bigquery.QueryJobConfig(maximum_bytes_billed=100 * 1024 * 1024)  # 100 MB safety cap
+    dataset = args.dataset or ("dev_sandbox" if args.target == "dev" else "marts")
+    is_local = args.target == "local"
 
     metadata: dict[str, Any] = {
         "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "project_id": args.project_id,
+        "project_id": "local_duckdb" if is_local else args.project_id,
         "dataset": dataset,
-        "source": "bigquery_live",
+        "source": "duckdb_local" if is_local else "bigquery_live",
         "counts": {},
     }
 
-    for name, template in MART_QUERIES.items():
-        sql = template.format(project=args.project_id, dataset=dataset)
-        rows = [dict(row.items()) for row in client.query(sql, job_config=job_config).result()]
-        out_path = args.output_dir / f"{name}.json"
-        out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
-        metadata["counts"][name] = len(rows)
-        for r in rows:
-            for key in ("zip_code", "primary_zip", "original_zip"):
-                if r.get(key):
-                    zip_codes.add(str(r[key]))
-        print(f"Exported {len(rows)} rows -> {out_path}")
+    if is_local:
+        duckdb_path = args.duckdb_path or Path(os.environ.get("DUCKDB_PATH") or str(DEFAULT_DUCKDB_PATH))
+        conn = duckdb.connect(str(duckdb_path), read_only=True)
+        table_prefix = f'"{dataset}".'
+        table_suffix = ""
+        issue_month_str_expr = "STRFTIME(CAST(issue_month AS DATE), '%Y-%m-%d')"
+        cutoff_date_expr = "CAST(CURRENT_DATE - INTERVAL '36 months' AS DATE)"
+    else:
+        conn = None
+        client = bigquery.Client(project=args.project_id, location="US")
+        job_config = bigquery.QueryJobConfig(maximum_bytes_billed=100 * 1024 * 1024)  # 100 MB safety cap
+        table_prefix = f"`{args.project_id}.{dataset}."
+        table_suffix = "`"
+        issue_month_str_expr = "FORMAT_DATE('%Y-%m-%d', issue_month)"
+        cutoff_date_expr = "DATE_SUB(CURRENT_DATE(), INTERVAL 36 MONTH)"
+
+    try:
+        for name, template in MART_QUERIES.items():
+            sql = template.format(
+                table_prefix=table_prefix,
+                table_suffix=table_suffix,
+                issue_month_str_expr=issue_month_str_expr,
+                cutoff_date_expr=cutoff_date_expr,
+            )
+            if conn is not None:
+                cur = conn.execute(sql)
+                col_names = [desc[0] for desc in cur.description]
+                rows = [dict(zip(col_names, row)) for row in cur.fetchall()]
+            else:
+                rows = [dict(row.items()) for row in client.query(sql, job_config=job_config).result()]
+            out_path = args.output_dir / f"{name}.json"
+            out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
+            metadata["counts"][name] = len(rows)
+            for r in rows:
+                for key in ("zip_code", "primary_zip", "original_zip"):
+                    if r.get(key):
+                        zip_codes.add(str(r[key]))
+            print(f"Exported {len(rows)} rows -> {out_path}")
+
+        for audit_name, audit_template in DUCKDB_AUDIT_QUERIES.items():
+            out_path = args.output_dir / f"{audit_name}.json"
+            if conn is not None:
+                cur = conn.execute(audit_template.format(dataset=dataset))
+                col_names = [desc[0] for desc in cur.description]
+                rows = [dict(zip(col_names, row)) for row in cur.fetchall()]
+            else:
+                # BigQuery Sandbox runs DDL-only without DML snapshots; emit empty array for UI safety.
+                rows = []
+            out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
+            metadata["counts"][audit_name] = len(rows)
+            print(f"Exported {len(rows)} rows -> {out_path}")
+    finally:
+        if conn is not None:
+            conn.close()
 
     boundary_count = fetch_zip_boundaries(
         sorted(zip_codes),

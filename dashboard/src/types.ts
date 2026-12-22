@@ -95,10 +95,37 @@ export interface ZipPermitVelocity {
   is_trailing_90d_period: boolean;
 }
 
+export interface AuditChangeRow {
+  audit_id: string;
+  dataset_name: "Permits" | "Zoning Cases" | "TxDOT Traffic";
+  snapshot_table: string;
+  record_key: string;
+  secondary_label: string | null;
+  zip_code: string | null;
+  council_district: number | null;
+  version_number: number;
+  change_type: string;
+  changed_at: string;
+  changed_date: string;
+  changed_fields: string;
+  change_summary: string;
+  is_current: boolean;
+}
+
+export interface SnapshotHealthRow {
+  dataset_name: "Permits" | "Zoning Cases" | "TxDOT Traffic";
+  snapshot_table: string;
+  total_versions: number;
+  active_records: number;
+  historical_versions: number;
+  changes_last_14d: number;
+  latest_snapshot_at: string | null;
+}
+
 export interface ExportMetadata {
   exported_at: string;
   project_id: string;
   dataset: string;
-  source: "bigquery_live" | "sample_preview";
+  source: "bigquery_live" | "duckdb_local" | "sample_preview";
   counts: Record<string, number>;
 }

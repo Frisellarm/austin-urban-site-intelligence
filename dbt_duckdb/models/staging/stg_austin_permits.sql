@@ -1,0 +1,113 @@
+{{ config(materialized = "table") }}
+
+/*
+  DuckDB staging model for City of Austin Issued Construction Permits (Socrata 3syk-w9eu).
+  - Written in pure DuckDB SQL for local offline staging & DML snapshot workflows.
+  - Deduplicates by permit_number, retaining the latest _ingested_at / statusdate / socrata_updated_at.
+  - Normalizes ZIP codes, validates coordinate/valuation/district bounds, and safely
+    calculates approval_latency_days (guarding against inverted Socrata dates).
+*/
+
+WITH source_filtered AS (
+    SELECT
+        permit_number,
+        permittype,
+        permit_type_desc,
+        work_class,
+        permit_class_mapped,
+        permit_class,
+        applieddate,
+        issue_date,
+        statusdate,
+        calendar_year_issued,
+        expiresdate,
+        status_current,
+        original_zip,
+        council_district,
+        latitude,
+        longitude,
+        total_job_valuation,
+        total_new_add_sqft,
+        housing_units,
+        description,
+        socrata_updated_at,
+        _ingested_at,
+        _batch_id,
+        _load_mode
+    FROM {{ source('austin_open_data', 'austin_issued_permits') }}
+    WHERE permit_number IS NOT NULL
+      AND TRIM(permit_number) != ''
+),
+
+deduplicated AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY TRIM(permit_number)
+            ORDER BY _ingested_at DESC, statusdate DESC, socrata_updated_at DESC
+        ) AS _row_num
+    FROM source_filtered
+),
+
+cleaned AS (
+    SELECT
+        TRIM(permit_number) AS permit_number,
+        NULLIF(TRIM(permittype), '') AS permit_type,
+        NULLIF(TRIM(permit_type_desc), '') AS permit_type_desc,
+        NULLIF(TRIM(work_class), '') AS work_class,
+        NULLIF(TRIM(permit_class_mapped), '') AS permit_class_mapped,
+        NULLIF(TRIM(permit_class), '') AS permit_class,
+        applieddate AS applied_date,
+        issue_date,
+        statusdate AS status_date,
+        COALESCE(calendar_year_issued, EXTRACT(YEAR FROM issue_date)) AS calendar_year_issued,
+        expiresdate AS expires_date,
+        NULLIF(TRIM(status_current), '') AS status_current,
+        NULLIF(REGEXP_EXTRACT(TRIM(original_zip), '^(\d{5})', 1), '') AS original_zip,
+        CASE
+            WHEN council_district BETWEEN 1 AND 10 THEN council_district
+            ELSE NULL
+        END AS council_district,
+        CASE
+            WHEN latitude BETWEEN 29.0 AND 31.5 THEN latitude
+            ELSE NULL
+        END AS latitude,
+        CASE
+            WHEN longitude BETWEEN -99.0 AND -96.5 THEN longitude
+            ELSE NULL
+        END AS longitude,
+        CASE
+            WHEN total_job_valuation >= 0 THEN total_job_valuation
+            ELSE NULL
+        END AS total_job_valuation,
+        CASE
+            WHEN total_new_add_sqft >= 0 THEN total_new_add_sqft
+            ELSE NULL
+        END AS total_new_add_sqft,
+        CASE
+            WHEN housing_units >= 0 THEN housing_units
+            ELSE NULL
+        END AS housing_units,
+        NULLIF(TRIM(description), '') AS description,
+        CASE
+            WHEN applieddate IS NOT NULL
+             AND issue_date IS NOT NULL
+             AND issue_date >= applieddate
+            THEN DATEDIFF('day', CAST(applieddate AS DATE), CAST(issue_date AS DATE))
+            ELSE NULL
+        END AS approval_latency_days,
+        COALESCE(
+            applieddate IS NOT NULL
+            AND issue_date IS NOT NULL
+            AND issue_date < applieddate,
+            FALSE
+        ) AS has_inverted_review_dates,
+        socrata_updated_at,
+        _ingested_at,
+        _batch_id,
+        _load_mode
+    FROM deduplicated
+    WHERE _row_num = 1
+)
+
+SELECT * FROM cleaned

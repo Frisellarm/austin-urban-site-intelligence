@@ -1,0 +1,11 @@
+# Copy this file to `dbt_duckdb/profiles.yml` (or `~/.dbt/profiles.yml`) for local DuckDB runs.
+# Separate from the BigQuery `atx_permits` profile in `dbt/profiles.yml.example`.
+
+atx_permits_duckdb:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'local_warehouse.duckdb') }}"
+      schema: staging
+      threads: 4

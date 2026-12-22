@@ -17,12 +17,22 @@ uv run ingest/load_enrichments.py --dry-run
 
 Confirm HTTP `200 OK` responses and expected row counts (~`19,264` TxDOT AADT segments, ~`6,978` zoning cases, `135` Census ZBP ZIPs).
 
-## 2. dbt Parse & Sandbox Build (`dev_sandbox`)
+## 2. Local DuckDB Flow (`dbt_duckdb/`, `atx_permits_duckdb` profile)
+
+```bash
+uv run ingest/load_permits.py --target duckdb --lookback-days 30
+uv run ingest/load_enrichments.py --target duckdb
+cd dbt_duckdb
+uvx --from dbt-core --with dbt-duckdb dbt source freshness --profiles-dir . --target local
+uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local
+```
+
+## 3. BigQuery Flow (`dbt/`, `atx_permits` profile)
 
 ```bash
 cd dbt
-uvx --from dbt-core --with dbt-bigquery dbt parse --no-partial-parse --profiles-dir . --target dev
-uvx --from dbt-core --with dbt-bigquery dbt ls --profiles-dir . --target dev
+uvx --from dbt-core --with dbt-bigquery dbt parse --no-partial-parse --profiles-dir . --target prod
+uvx --from dbt-core --with dbt-bigquery dbt ls --profiles-dir . --target prod
 ```
 
 When GCP Application Default Credentials are active (`gcloud auth application-default login`), run against the isolated sandbox:
@@ -31,10 +41,10 @@ When GCP Application Default Credentials are active (`gcloud auth application-de
 uvx --from dbt-core --with dbt-bigquery dbt build --profiles-dir . --target dev
 ```
 
-## 3. Tremor Dashboard Export & Static Build
+## 4. Tremor Dashboard Export & Static Build
 
 ```bash
-uv run dashboard/scripts/export_marts.py --target prod   # or --target dev
+uv run dashboard/scripts/export_marts.py --target local   # or --target prod / --target dev
 cd dashboard
 npm run build
 ```

@@ -1,0 +1,193 @@
+name: PR CI & Clone Prod to Dev
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+  workflow_dispatch:
+    inputs:
+      target_name:
+        description: "Destination dev name (DuckDB file stem & optional BQ dataset)"
+        required: false
+        default: "dev_sandbox"
+        type: string
+      run_bigquery_clone:
+        description: "Also run BigQuery prod->dev clone if GCP_SA_KEY is configured"
+        required: false
+        default: false
+        type: boolean
+      environment:
+        description: "GitHub Environment containing optional GCP_SA_KEY"
+        required: false
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
+      source_datasets:
+        description: "Space-separated BigQuery prod datasets to clone (if BQ enabled)"
+        required: false
+        default: "raw staging marts"
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ci-clone-${{ github.event.pull_request.number || inputs.target_name || 'dev_sandbox' }}
+  cancel-in-progress: true
+
+jobs:
+  duckdb-clone-dml-ci:
+    name: DuckDB Clone -> Full DML & Snapshots CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      INPUT_TARGET_NAME: ${{ inputs.target_name || 'dev_sandbox' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Resolve ephemeral DuckDB clone path
+        id: ctx
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            TARGET_NAME="pr_${PR_NUMBER}_dev"
+          else
+            TARGET_NAME="$INPUT_TARGET_NAME"
+          fi
+          echo "clone_db=${{ github.workspace }}/dbt_duckdb/${TARGET_NAME}.duckdb" >> "$GITHUB_OUTPUT"
+          echo "prod_db=${{ github.workspace }}/dbt_duckdb/ci_baseline_prod.duckdb" >> "$GITHUB_OUTPUT"
+
+      - name: Build baseline DuckDB prod database (Socrata + Enrichments -> dbt_duckdb)
+        env:
+          DUCKDB_PATH: ${{ steps.ctx.outputs.prod_db }}
+        run: |
+          uv run ingest/load_permits.py --target duckdb --duckdb-path "$DUCKDB_PATH" --max-pages 1 --page-size 500
+          uv run ingest/load_enrichments.py --target duckdb --duckdb-path "$DUCKDB_PATH"
+          cp dbt_duckdb/profiles.yml.example dbt_duckdb/profiles.yml
+          cd dbt_duckdb
+          uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local
+
+      - name: Clone DuckDB prod -> isolated PR/dev database
+        run: |
+          uv run scripts/duckdb_clone_env.py clone \
+            --source-db "${{ steps.ctx.outputs.prod_db }}" \
+            --target-db "${{ steps.ctx.outputs.clone_db }}"
+
+      - name: Run incremental ingest + full DML snapshots on cloned dev DuckDB
+        env:
+          DUCKDB_PATH: ${{ steps.ctx.outputs.clone_db }}
+        run: |
+          uv run ingest/load_permits.py --target duckdb --duckdb-path "$DUCKDB_PATH" --max-pages 1 --page-size 200
+          cd dbt_duckdb
+          uvx --from dbt-core --with dbt-duckdb dbt source freshness --profiles-dir . --target local
+          uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local
+
+      - name: Export marts from cloned dev DuckDB & build Tremor dashboard
+        env:
+          DUCKDB_PATH: ${{ steps.ctx.outputs.clone_db }}
+        run: |
+          uv run dashboard/scripts/export_marts.py --target local --duckdb-path "$DUCKDB_PATH"
+          cd dashboard
+          npm ci
+          npm run build
+
+      - name: Parse BigQuery dbt project (syntax check only)
+        working-directory: dbt
+        run: |
+          cp profiles.yml.example profiles.yml
+          uvx --from dbt-core --with dbt-bigquery dbt parse --no-partial-parse --profiles-dir . --target prod
+
+      - name: Cleanup ephemeral DuckDB clone
+        if: always()
+        run: |
+          uv run scripts/duckdb_clone_env.py cleanup --target-db "${{ steps.ctx.outputs.clone_db }}"
+          uv run scripts/duckdb_clone_env.py cleanup --target-db "${{ steps.ctx.outputs.prod_db }}"
+
+  bigquery-clone-prod-to-dev:
+    name: BigQuery Clone Prod -> Dev (Optional if Configured)
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    timeout-minutes: 25
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || '' }}
+      ENABLE_BQ_PR_CLONE: ${{ vars.ENABLE_BQ_PR_CLONE || '' }}
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      INPUT_TARGET_NAME: ${{ inputs.target_name || 'dev_sandbox' }}
+      INPUT_SOURCE_DATASETS: ${{ inputs.source_datasets || 'raw staging marts' }}
+      INPUT_RUN_BQ_CLONE: ${{ inputs.run_bigquery_clone }}
+
+    steps:
+      - name: Check whether BigQuery dev environment is configured
+        id: ctx
+        env:
+          HAS_GCP_SA_KEY: ${{ secrets.GCP_SA_KEY != '' }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            TARGET_DS="pr_${PR_NUMBER}_dev"
+          else
+            TARGET_DS="$INPUT_TARGET_NAME"
+          fi
+          echo "target_dataset=$TARGET_DS" >> "$GITHUB_OUTPUT"
+
+          SHOULD_RUN="false"
+          if [ "$HAS_GCP_SA_KEY" = "true" ] && [ -n "$GCP_PROJECT_ID" ]; then
+            if [ "$INPUT_RUN_BQ_CLONE" = "true" ] || [ "$ENABLE_BQ_PR_CLONE" = "true" ]; then
+              SHOULD_RUN="true"
+            fi
+          fi
+
+          echo "can_run_bq=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
+          if [ "$SHOULD_RUN" != "true" ]; then
+            echo "Skipping BigQuery clone cleanly (requires GCP_SA_KEY, GCP_PROJECT_ID, and ENABLE_BQ_PR_CLONE='true' or manual run_bigquery_clone=true)."
+          fi
+
+      - name: Checkout repository
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Install uv
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Clone BigQuery prod datasets to dev/PR dataset
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        env:
+          TARGET_DATASET: ${{ steps.ctx.outputs.target_dataset }}
+        run: |
+          read -r -a SRC_ARRAY <<< "$INPUT_SOURCE_DATASETS"
+          uv run scripts/bq_clone_env.py clone \
+            --project-id "$GCP_PROJECT_ID" \
+            --source-datasets "${SRC_ARRAY[@]}" \
+            --target-dataset "$TARGET_DATASET"
+
+      - name: Run dbt build against cloned BigQuery dev dataset
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        working-directory: dbt
+        env:
+          BQ_RAW_DATASET: ${{ steps.ctx.outputs.target_dataset }}
+          DBT_DATASET: ${{ steps.ctx.outputs.target_dataset }}
+        run: |
+          cp profiles.yml.example profiles.yml
+          uvx --from dbt-core --with dbt-bigquery dbt build --profiles-dir . --target dev
