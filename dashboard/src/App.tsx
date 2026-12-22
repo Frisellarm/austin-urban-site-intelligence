@@ -24,12 +24,15 @@ import {
   TextInput,
   Title,
 } from "@tremor/react";
-import { MapPin, RotateCcw, Search, Zap, Building2 } from "lucide-react";
+import { MapPin, RotateCcw, Search, Zap, Building2, History } from "lucide-react";
+import { AuditLogTab } from "./components/AuditLogTab";
 import { AustinMap, MapMarkerPoint } from "./components/AustinMap";
 import type {
+  AuditChangeRow,
   EvParkSite,
   ExportMetadata,
   SiteTier,
+  SnapshotHealthRow,
   ZipBusinessGrowth,
   ZipPermitVelocity,
 } from "./types";
@@ -65,6 +68,8 @@ export function App() {
   const [evSites, setEvSites] = useState<EvParkSite[]>([]);
   const [zipGrowth, setZipGrowth] = useState<ZipBusinessGrowth[]>([]);
   const [velocity, setVelocity] = useState<ZipPermitVelocity[]>([]);
+  const [auditRows, setAuditRows] = useState<AuditChangeRow[]>([]);
+  const [snapshotHealth, setSnapshotHealth] = useState<SnapshotHealthRow[]>([]);
   const [zipBoundaries, setZipBoundaries] = useState<GeoJsonObject | null>(null);
   const [metadata, setMetadata] = useState<ExportMetadata | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,25 +90,31 @@ export function App() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [evRes, growthRes, velRes, metaRes, geoRes] = await Promise.all([
+        const [evRes, growthRes, velRes, metaRes, geoRes, auditRes, healthRes] = await Promise.all([
           fetch("./data/ev_park_sites.json"),
           fetch("./data/zip_business_growth.json"),
           fetch("./data/zip_permit_velocity.json"),
           fetch("./data/metadata.json"),
           fetch("./data/austin_zip_boundaries.geojson").catch(() => null),
+          fetch("./data/audit_log_14d.json").catch(() => null),
+          fetch("./data/snapshot_health.json").catch(() => null),
         ]);
-        const [evJson, growthJson, velJson, metaJson, geoJson] = await Promise.all([
+        const [evJson, growthJson, velJson, metaJson, geoJson, auditJson, healthJson] = await Promise.all([
           evRes.json(),
           growthRes.json(),
           velRes.json(),
           metaRes.json(),
           geoRes && geoRes.ok ? geoRes.json() : Promise.resolve(null),
+          auditRes && auditRes.ok ? auditRes.json() : Promise.resolve([]),
+          healthRes && healthRes.ok ? healthRes.json() : Promise.resolve([]),
         ]);
         setEvSites(evJson);
         setZipGrowth(growthJson);
         setVelocity(velJson);
         setMetadata(metaJson);
         setZipBoundaries(geoJson);
+        setAuditRows(Array.isArray(auditJson) ? auditJson : []);
+        setSnapshotHealth(Array.isArray(healthJson) ? healthJson : []);
       } catch (err) {
         console.error("Failed loading dashboard JSON files:", err);
       } finally {
@@ -469,10 +480,20 @@ export function App() {
           </Text>
         </div>
         <div className="flex items-center gap-2">
-          <Badge color={metadata?.source === "bigquery_live" ? "emerald" : "amber"}>
+          <Badge
+            color={
+              metadata?.source === "bigquery_live"
+                ? "emerald"
+                : metadata?.source === "duckdb_local"
+                ? "sky"
+                : "amber"
+            }
+          >
             {metadata?.source === "bigquery_live"
               ? `Live BigQuery (${metadata.dataset})`
-              : "Sample Preview — run export_marts.py for live BigQuery"}
+              : metadata?.source === "duckdb_local"
+              ? `Local DuckDB (${metadata.dataset} + Snapshots)`
+              : "Sample Preview — run export_marts.py for live data"}
           </Badge>
         </div>
       </Flex>
@@ -481,6 +502,7 @@ export function App() {
         <TabList variant="solid" color="emerald">
           <Tab icon={Zap}>EV Park Site Finder</Tab>
           <Tab icon={Building2}>Permitting Bottlenecks &amp; Growth</Tab>
+          <Tab icon={History}>Snapshot Audit Log (14d)</Tab>
         </TabList>
 
         <TabPanels>
@@ -844,6 +866,15 @@ export function App() {
                 </Table>
               </div>
             </Card>
+          </TabPanel>
+
+          {/* VIEW 3: SNAPSHOT AUDIT LOG (14D) */}
+          <TabPanel>
+            <AuditLogTab
+              auditRows={auditRows}
+              snapshotHealth={snapshotHealth}
+              dataSource={metadata?.source}
+            />
           </TabPanel>
         </TabPanels>
       </TabGroup>

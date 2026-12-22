@@ -1,0 +1,102 @@
+unit_tests:
+  - name: test_mart_ev_park_site_opportunities_sweet_spot
+    model: mart_ev_park_site_opportunities
+    given:
+      - input: ref('stg_austin_permits')
+        rows:
+          - permit_number: "P1"
+            issue_date: "2026-11-01"
+            permit_class_mapped: "Commercial"
+            permit_class: "C-1001 Commercial Finish Out"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 10
+            total_job_valuation: 500000.0
+            total_new_add_sqft: 2500.0
+            housing_units: 0
+            latitude: 30.251
+            longitude: -97.751
+          - permit_number: "P2"
+            issue_date: "2026-11-05"
+            permit_class_mapped: "Commercial"
+            permit_class: "Sign Permit"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 5
+            total_job_valuation: 15000.0
+            total_new_add_sqft: 0.0
+            housing_units: 0
+            latitude: 30.252
+            longitude: -97.752
+          - permit_number: "P3"
+            issue_date: "2026-11-10"
+            permit_class_mapped: "Residential"
+            permit_class: "R- 101 Single Family Houses"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 15
+            total_job_valuation: 300000.0
+            total_new_add_sqft: 2000.0
+            housing_units: 4
+            latitude: 30.253
+            longitude: -97.753
+          - permit_number: "P4"
+            issue_date: "2026-11-15"
+            permit_class_mapped: "Residential"
+            permit_class: "R- 101 Single Family Houses"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 20
+            total_job_valuation: 350000.0
+            total_new_add_sqft: 2100.0
+            housing_units: 2
+            latitude: 30.254
+            longitude: -97.754
+          - permit_number: "P5"
+            issue_date: "2026-11-20"
+            permit_class_mapped: "Commercial"
+            permit_class: "C-1000 Commercial Remodel"
+            original_zip: "78704"
+            council_district: 9
+            approval_latency_days: 12
+            total_job_valuation: 200000.0
+            total_new_add_sqft: 1000.0
+            housing_units: 0
+            latitude: 30.250
+            longitude: -97.750
+      - input: ref('stg_austin_zoning_cases')
+        rows:
+          - folder_rsn: "Z1"
+            is_commercial_or_mixed_use_rezoning: true
+            is_active_zoning_case: true
+            latitude: 30.252
+            longitude: -97.752
+      - input: ref('stg_austin_txdot_aadt')
+        rows:
+          # ~960m east of (30.25, -97.75) -> inside 250m-1,800m stretch sweet spot
+          - route_name: "IH0035"
+            aadt_current: 165000
+            is_major_corridor: true
+            latitude: 30.250
+            longitude: -97.740
+      - input: ref('stg_austin_census_zbp')
+        rows:
+          - zip_code: "78704"
+            total_establishments: 2475
+            restaurants_cafes_est: 220
+            grocery_convenience_est: 18
+            gas_stations_est: 12
+            fitness_recreation_est: 35
+            stretch_and_dine_amenities_est: 273
+    expect:
+      rows:
+        - grid_id: "30.25|-97.75"
+          primary_zip: "78704"
+          permits_24m: 5
+          commercial_permits_24m: 3
+          new_housing_units_24m: 6
+          zoning_cases_within_1500m: 1
+          commercial_mixed_use_rezonings_within_1500m: 1
+          max_aadt_within_2km: 165000
+          is_off_highway_stretch_sweet_spot: true
+          zip_stretch_and_dine_amenities_est: 273

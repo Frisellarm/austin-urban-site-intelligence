@@ -1,6 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
+#     "duckdb>=1.1.0",
 #     "google-cloud-bigquery>=3.25.0",
 #     "httpx>=0.27.0",
 #     "pyarrow>=17.0.0",
@@ -39,6 +40,8 @@ import yaml
 from dotenv import find_dotenv, load_dotenv
 from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
+
+from duckdb_loader import DEFAULT_DUCKDB_PATH, load_parquet_to_duckdb
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
 ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\s*$")
@@ -538,6 +541,18 @@ def parse_args() -> argparse.Namespace:
         default=["all"],
         help="Which enrichment sources to run (default: all).",
     )
+    parser.add_argument(
+        "--target",
+        choices=["bigquery", "duckdb"],
+        default="bigquery",
+        help="Destination warehouse backend (default: bigquery).",
+    )
+    parser.add_argument(
+        "--duckdb-path",
+        type=Path,
+        default=None,
+        help=f"Local DuckDB database path when --target duckdb (default: {DEFAULT_DUCKDB_PATH}).",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Extract to local Parquet without uploading.")
     return parser.parse_args()
 
@@ -561,9 +576,10 @@ def main() -> None:
 
     ingested_at = dt.datetime.now(dt.timezone.utc)
     batch_id = f"{ingested_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
+    duckdb_path = args.duckdb_path or Path(os.environ.get("DUCKDB_PATH") or str(DEFAULT_DUCKDB_PATH))
 
     bq_client: bigquery.Client | None = None
-    if not args.dry_run:
+    if not args.dry_run and args.target == "bigquery":
         bq_client = bigquery.Client(project=project_id, location=location)
         ensure_dataset_exists(bq_client, project_id=project_id, dataset_id=dataset_id, location=location)
 
@@ -587,9 +603,19 @@ def main() -> None:
             if row_count == 0:
                 logger.warning("[%s] Zero rows extracted; skipping load.", source_key)
                 continue
-            if bq_client is None:
+            if args.dry_run:
                 logger.info("[%s] Dry-run complete (%d rows).", source_key, row_count)
                 continue
+            if args.target == "duckdb":
+                load_parquet_to_duckdb(
+                    db_path=duckdb_path,
+                    schema_name=dataset_id,
+                    table_name=str(src_cfg["table"]),
+                    parquet_path=parquet_path,
+                    full_refresh=True,
+                )
+                continue
+            assert bq_client is not None
             batch_load_parquet(
                 client=bq_client,
                 parquet_path=parquet_path,

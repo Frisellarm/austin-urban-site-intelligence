@@ -5,12 +5,17 @@ __pycache__/
 *.parquet
 .pytest_cache/
 
-# dbt
+# dbt (BigQuery + DuckDB)
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
 dbt/.user.yml
 dbt/profiles.yml
+dbt_duckdb/target/
+dbt_duckdb/dbt_packages/
+dbt_duckdb/logs/
+dbt_duckdb/.user.yml
+dbt_duckdb/profiles.yml
 
 # GCP / secrets
 *credentials*.json
@@ -34,3 +39,8 @@ Thumbs.db
 dashboard/node_modules/
 dashboard/dist/
 dashboard/public/data/*.json
+
+# Local DuckDB warehouse
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp

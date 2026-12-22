@@ -1,0 +1,95 @@
+name: Cleanup Dev / PR Clone
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+  workflow_dispatch:
+    inputs:
+      target_name:
+        description: "Ephemeral dev or PR clone name to clean up (never local_warehouse/raw/staging/marts)"
+        required: true
+        default: "dev_sandbox"
+        type: string
+      environment:
+        description: "GitHub Environment containing optional GCP_SA_KEY"
+        required: false
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
+      keep_dataset:
+        description: "BigQuery only: delete cloned tables while keeping empty dataset container"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  cleanup-dev-clones:
+    name: Cleanup Ephemeral Dev / PR Clones
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    timeout-minutes: 15
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || '' }}
+      ENABLE_BQ_PR_CLONE: ${{ vars.ENABLE_BQ_PR_CLONE || '' }}
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      INPUT_TARGET_NAME: ${{ inputs.target_name || 'dev_sandbox' }}
+      INPUT_KEEP_DATASET: ${{ inputs.keep_dataset }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Resolve clone targets & check optional BigQuery config
+        id: ctx
+        env:
+          HAS_GCP_SA_KEY: ${{ secrets.GCP_SA_KEY != '' }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            TARGET_NAME="pr_${PR_NUMBER}_dev"
+          else
+            TARGET_NAME="$INPUT_TARGET_NAME"
+          fi
+          echo "target_name=$TARGET_NAME" >> "$GITHUB_OUTPUT"
+          echo "duckdb_target=${{ github.workspace }}/dbt_duckdb/${TARGET_NAME}.duckdb" >> "$GITHUB_OUTPUT"
+
+          if [ "$HAS_GCP_SA_KEY" = "true" ] && [ -n "$GCP_PROJECT_ID" ] && { [ "$ENABLE_BQ_PR_CLONE" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; }; then
+            echo "can_run_bq=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_run_bq=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping BigQuery cleanup cleanly (GCP_SA_KEY / GCP_PROJECT_ID / ENABLE_BQ_PR_CLONE not configured)."
+          fi
+
+      - name: Cleanup DuckDB clone file (if present)
+        run: uv run scripts/duckdb_clone_env.py cleanup --target-db "${{ steps.ctx.outputs.duckdb_target }}"
+
+      - name: Authenticate to Google Cloud (optional BigQuery cleanup)
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Delete cloned BigQuery dataset or tables (optional)
+        if: ${{ steps.ctx.outputs.can_run_bq == 'true' }}
+        env:
+          TARGET_DATASET: ${{ steps.ctx.outputs.target_name }}
+        run: |
+          ARGS=(--project-id "$GCP_PROJECT_ID" --target-dataset "$TARGET_DATASET")
+          if [ "$INPUT_KEEP_DATASET" = "true" ]; then
+            ARGS+=(--keep-dataset)
+          fi
+          uv run scripts/bq_clone_env.py cleanup "${ARGS[@]}"
