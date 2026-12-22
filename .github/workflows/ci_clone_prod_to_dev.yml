@@ -68,7 +68,7 @@ jobs:
             TARGET_NAME="$INPUT_TARGET_NAME"
           fi
           echo "clone_db=${{ github.workspace }}/dbt_duckdb/${TARGET_NAME}.duckdb" >> "$GITHUB_OUTPUT"
-          echo "prod_db=${{ github.workspace }}/dbt_duckdb/local_warehouse.duckdb" >> "$GITHUB_OUTPUT"
+          echo "prod_db=${{ github.workspace }}/dbt_duckdb/ci_baseline_prod.duckdb" >> "$GITHUB_OUTPUT"
 
       - name: Build baseline DuckDB prod database (Socrata + Enrichments -> dbt_duckdb)
         env:
