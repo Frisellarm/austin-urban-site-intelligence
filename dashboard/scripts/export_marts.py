@@ -27,6 +27,7 @@ from typing import Any
 import duckdb
 import httpx
 from dotenv import find_dotenv, load_dotenv
+from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
 DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parents[2] / "dbt_duckdb" / "local_warehouse.duckdb"
@@ -139,7 +140,7 @@ MART_QUERIES = {
     """,
 }
 
-DUCKDB_AUDIT_QUERIES = {
+AUDIT_QUERIES = {
     "audit_log_14d": """
         SELECT
             audit_id,
@@ -152,11 +153,11 @@ DUCKDB_AUDIT_QUERIES = {
             version_number,
             change_type,
             changed_at,
-            STRFTIME(CAST(changed_date AS DATE), '%Y-%m-%d') AS changed_date,
+            {changed_date_str_expr} AS changed_date,
             changed_fields,
             change_summary,
             is_current
-        FROM "{dataset}".mart_snapshot_audit_log_14d
+        FROM {table_prefix}mart_snapshot_audit_log_14d{table_suffix}
         ORDER BY changed_at DESC
         LIMIT 500
     """,
@@ -169,7 +170,7 @@ DUCKDB_AUDIT_QUERIES = {
             historical_versions,
             changes_last_14d,
             latest_snapshot_at
-        FROM "{dataset}".mart_snapshot_health
+        FROM {table_prefix}mart_snapshot_health{table_suffix}
         ORDER BY active_records DESC
     """,
 }
@@ -264,6 +265,7 @@ def main() -> None:
         table_prefix = f'"{dataset}".'
         table_suffix = ""
         issue_month_str_expr = "STRFTIME(CAST(issue_month AS DATE), '%Y-%m-%d')"
+        changed_date_str_expr = "STRFTIME(CAST(changed_date AS DATE), '%Y-%m-%d')"
         cutoff_date_expr = "CAST(CURRENT_DATE - INTERVAL '36 months' AS DATE)"
     else:
         conn = None
@@ -272,6 +274,7 @@ def main() -> None:
         table_prefix = f"`{args.project_id}.{dataset}."
         table_suffix = "`"
         issue_month_str_expr = "FORMAT_DATE('%Y-%m-%d', issue_month)"
+        changed_date_str_expr = "FORMAT_DATE('%Y-%m-%d', changed_date)"
         cutoff_date_expr = "DATE_SUB(CURRENT_DATE(), INTERVAL 36 MONTH)"
 
     try:
@@ -297,15 +300,23 @@ def main() -> None:
                         zip_codes.add(str(r[key]))
             print(f"Exported {len(rows)} rows -> {out_path}")
 
-        for audit_name, audit_template in DUCKDB_AUDIT_QUERIES.items():
+        for audit_name, audit_template in AUDIT_QUERIES.items():
             out_path = args.output_dir / f"{audit_name}.json"
+            sql = audit_template.format(
+                table_prefix=table_prefix,
+                table_suffix=table_suffix,
+                changed_date_str_expr=changed_date_str_expr,
+            )
             if conn is not None:
-                cur = conn.execute(audit_template.format(dataset=dataset))
+                cur = conn.execute(sql)
                 col_names = [desc[0] for desc in cur.description]
                 rows = [dict(zip(col_names, row)) for row in cur.fetchall()]
             else:
-                # BigQuery Sandbox runs DDL-only without DML snapshots; emit empty array for UI safety.
-                rows = []
+                try:
+                    rows = [dict(row.items()) for row in client.query(sql, job_config=job_config).result()]
+                except NotFound:
+                    print(f"Table for {audit_name} not synced to BigQuery yet; emitting empty array.")
+                    rows = []
             out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
             metadata["counts"][audit_name] = len(rows)
             print(f"Exported {len(rows)} rows -> {out_path}")

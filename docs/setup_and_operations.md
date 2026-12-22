@@ -101,7 +101,7 @@ npm run build && npm run preview   # http://localhost:4173
 | **Variable** | `DBT_DATASET` | `staging` | `dev_sandbox` |
 
 ### Workflows
-1. **[nightly_pipeline.yml](../.github/workflows/nightly_pipeline.yml):** Runs daily at `07:00 UTC` (plus manual `workflow_dispatch` with `environment`, `full_refresh`, `since`, `until`, `skip_enrichments`).
+1. **[nightly_pipeline.yml](../.github/workflows/nightly_pipeline.yml):** Runs daily at `07:00 UTC` (plus manual `workflow_dispatch` with `environment`, `full_refresh`, `since`, `until`, `skip_enrichments`). In `prod`, also pulls prior `snapshots.*` into DuckDB, runs `dbt_duckdb build` (`MERGE` locally), and pushes updated snapshots + 14-day audit marts back to BigQuery via zero-DML Parquet batch loads ([sync_duckdb_to_bigquery.py](../scripts/sync_duckdb_to_bigquery.py)).
 2. **[deploy_pages.yml](../.github/workflows/deploy_pages.yml):** Exports fresh `marts` data from BigQuery into memory on the runner (never committing JSON snapshots to `main`), builds `dashboard/dist`, and deploys to **GitHub Pages** (`https://frisellarm.github.io/austin-urban-site-intelligence/`).
    - **To enable on a public repo ($0/mo):** Make the repo **Public** under **Settings → General → Danger Zone**, then go to **Settings → Pages → Source** and select **GitHub Actions**.
 3. **[ci_clone_prod_to_dev.yml](../.github/workflows/ci_clone_prod_to_dev.yml):** Runs on every PR into `main` (and via manual `workflow_dispatch`):
