@@ -117,3 +117,17 @@ jobs:
           else
             uvx --from dbt-core --with dbt-bigquery dbt build --target "${{ env.DBT_TARGET }}"
           fi
+
+      - name: Sync DuckDB SCD Type 2 snapshots -> BigQuery (zero-DML Parquet batch load)
+        if: ${{ env.DBT_TARGET == 'prod' }}
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+          DUCKDB_PATH: ${{ github.workspace }}/dbt_duckdb/ci_nightly_snapshots.duckdb
+        run: |
+          uv run scripts/sync_duckdb_to_bigquery.py pull --bq-target prod --duckdb-path "$DUCKDB_PATH"
+          uv run ingest/load_permits.py --target duckdb --duckdb-path "$DUCKDB_PATH" --lookback-days 30
+          uv run ingest/load_enrichments.py --target duckdb --duckdb-path "$DUCKDB_PATH"
+          cp dbt_duckdb/profiles.yml.example dbt_duckdb/profiles.yml
+          (cd dbt_duckdb && uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local)
+          uv run scripts/sync_duckdb_to_bigquery.py push --bq-target prod --duckdb-path "$DUCKDB_PATH" --include-snapshots
+          rm -f "${DUCKDB_PATH}"*

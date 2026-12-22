@@ -42,7 +42,9 @@ snapshots:
         - housing_units
         - permit_class_mapped
         - work_class
-      hard_deletes: invalidate
+      # Incremental permit windows only load recent issue_date/statusdate activity,
+      # so older permits outside the lookback window must stay active (`ignore`).
+      hard_deletes: ignore
 
   - name: snap_austin_txdot_aadt
     description: >

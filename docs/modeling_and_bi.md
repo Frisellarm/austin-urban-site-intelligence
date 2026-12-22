@@ -29,9 +29,9 @@ Key transformations in [stg_austin_permits.sql](../dbt/models/staging/stg_austin
 
 ## YAML Snapshots & Change Tracking ([dbt_duckdb/snapshots/snapshots.yml](../dbt_duckdb/snapshots/snapshots.yml))
 
-- Uses modern dbt v1.9+ YAML snapshot definitions (`strategy: check`, `hard_deletes: invalidate`) for `snap_austin_zoning_cases`, `snap_austin_permits` (via slim ephemeral input `eph_austin_permits_snapshot_src`), and `snap_austin_txdot_aadt`.
+- Uses modern dbt v1.9+ YAML snapshot definitions (`strategy: check`, `hard_deletes: invalidate` on full-refresh enrichments and `hard_deletes: ignore` on windowed permits) for `snap_austin_zoning_cases`, `snap_austin_permits` (via slim ephemeral input `eph_austin_permits_snapshot_src`), and `snap_austin_txdot_aadt`.
 - Reusable macro [`snapshot_changes`](../dbt_duckdb/macros/snapshot_changes.sql) wraps `LAG()` window comparisons for any snapshot table to inspect post-load updates.
-- Isolated inside `dbt_duckdb/` (`atx_permits_duckdb` profile) so BigQuery Sandbox in `dbt/` stays pure DDL without `MERGE` DML.
+- Executed inside `dbt_duckdb/` (`atx_permits_duckdb` profile) and synced back into BigQuery `snapshots.*` + `marts.*` via [sync_duckdb_to_bigquery.py](../scripts/sync_duckdb_to_bigquery.py) (`load_table_from_file()` Parquet batch loads—zero BigQuery DML) so GitHub Pages and Looker Studio display active snapshot history.
 
 ### EV Park Opportunity Score Weights
 

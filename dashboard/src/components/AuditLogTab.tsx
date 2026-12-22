@@ -214,16 +214,21 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
             <div>
               <Flex alignItems="center" className="gap-2">
                 <Title className="text-base">
-                  {dataSource === "duckdb_local"
-                    ? "Baseline Snapshot Captured (0 Post-Baseline Changes Yet)"
-                    : "DuckDB Local Snapshot Audit"}
+                  {snapshotHealth.length > 0
+                    ? "Active Snapshot Baseline Captured (0 Post-Baseline Changes Yet)"
+                    : "Snapshot Audit Log Not Synced Yet"}
                 </Title>
+                {snapshotHealth.length > 0 && !isShowingSample && (
+                  <Badge color="emerald">
+                    {dataSource === "duckdb_local" ? "Active in DuckDB" : "Synced to BigQuery"}
+                  </Badge>
+                )}
                 {isShowingSample && <Badge color="amber">Sample Diff Preview</Badge>}
               </Flex>
               <Text className="text-slate-600 mt-1">
-                {dataSource === "duckdb_local"
-                  ? "Your SCD Type 2 baseline is active in DuckDB. Future incremental runs that modify permit status, valuations, or zoning cases will automatically appear here for 14 days."
-                  : "Live BigQuery Sandbox runs DDL-only without MERGE snapshots. Run `dbt build --target local` in `dbt_duckdb/` and `export_marts.py --target local` to stream real 14-day audit diffs here."}
+                {snapshotHealth.length > 0
+                  ? "SCD Type 2 snapshot tables are active and synced into BigQuery via zero-DML Parquet batch loads. Future nightly status, valuation, or zoning transitions will appear here automatically."
+                  : "Run `scripts/sync_duckdb_to_bigquery.py push --include-snapshots` or the nightly pipeline to publish DuckDB snapshot & 14-day audit tables to BigQuery."}
               </Text>
             </div>
             <button
@@ -313,9 +318,16 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
               <Title>Snapshot Coverage &amp; 14-Day Summary</Title>
               <Text>Click a dataset row to filter the change log below.</Text>
             </div>
-            {selectedDataset !== "ALL" && (
-              <Badge color="sky">Filtered: {selectedDataset}</Badge>
-            )}
+            <Flex alignItems="center" className="gap-2">
+              {snapshotHealth.length > 0 && (
+                <Badge color="emerald">
+                  {dataSource === "duckdb_local" ? "DuckDB Active" : "Batch-Synced to BigQuery"}
+                </Badge>
+              )}
+              {selectedDataset !== "ALL" && (
+                <Badge color="sky">Filtered: {selectedDataset}</Badge>
+              )}
+            </Flex>
           </Flex>
           {snapshotHealth.length === 0 ? (
             <Text className="text-slate-500 py-8 text-center">
