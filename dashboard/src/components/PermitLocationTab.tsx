@@ -59,6 +59,12 @@ function getRowTags(row: PermitLocationRow): string[] {
   return row.work_class && row.work_class !== "Unspecified" ? [row.work_class] : [];
 }
 
+function getPermitTypeLabel(row: PermitLocationRow): string {
+  const desc = row.permit_type_desc?.trim();
+  if (desc) return desc;
+  return row.permit_type;
+}
+
 interface ConsolidatedZipRow {
   zip: string;
   districtsLabel: string;
@@ -129,7 +135,8 @@ export function PermitLocationTab({
       if (r.original_zip) zips.add(r.original_zip);
       if (r.council_district_label) districts.add(r.council_district_label);
       if (r.permit_class_mapped) classes.add(r.permit_class_mapped);
-      if (r.permit_type) types.add(r.permit_type);
+      const permitTypeLabel = getPermitTypeLabel(r);
+      if (permitTypeLabel) types.add(permitTypeLabel);
       if (r.work_class) works.add(r.work_class);
     }
 
@@ -148,7 +155,7 @@ export function PermitLocationTab({
       if (selectedZip !== "ALL" && r.original_zip !== selectedZip) return false;
       if (selectedDistrict !== "ALL" && r.council_district_label !== selectedDistrict) return false;
       if (selectedClass !== "ALL" && r.permit_class_mapped !== selectedClass) return false;
-      if (selectedPermitType !== "ALL" && r.permit_type !== selectedPermitType) return false;
+      if (selectedPermitType !== "ALL" && getPermitTypeLabel(r) !== selectedPermitType) return false;
       if (selectedWorkClass !== "ALL" && r.work_class !== selectedWorkClass) return false;
       if (q) {
         const cleanDescs = getCleanDescriptions(r).join(" ");
@@ -576,11 +583,11 @@ export function PermitLocationTab({
               </Select>
             </div>
 
-            <div className="w-36">
+            <div className="w-48">
               <Text className="text-xs font-medium text-slate-600 mb-1">
                 <InfoTooltip
                   label="Permit Type"
-                  description="Permit discipline code (BP Building, EP Electrical, MP Mechanical, PP Plumbing, DS Driveway)."
+                  description="Filter by permit type (Building Permit, Electrical Permit, Mechanical Permit, Plumbing Permit, Driveway / Sidewalks)."
                 />
               </Text>
               <Select value={selectedPermitType} onValueChange={setSelectedPermitType}>
@@ -982,11 +989,8 @@ export function PermitLocationTab({
                         {r.permit_class_mapped}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs whitespace-nowrap">
-                      <span className="font-mono font-semibold">{r.permit_type}</span>
-                      {r.permit_type_desc && r.permit_type_desc !== r.permit_type ? (
-                        <span className="text-slate-500 block max-w-[140px] truncate">{r.permit_type_desc}</span>
-                      ) : null}
+                    <TableCell className="text-xs whitespace-nowrap font-medium text-slate-800">
+                      {getPermitTypeLabel(r)}
                     </TableCell>
                     <TableCell className="text-xs whitespace-nowrap">{r.work_class}</TableCell>
                     <TableCell className="font-semibold">{r.permits_24m.toLocaleString()}</TableCell>
@@ -1171,7 +1175,7 @@ export function PermitLocationTab({
                         className="cursor-pointer hover:bg-slate-50"
                       >
                         <TableCell className="text-xs">{sl.permit_class_mapped}</TableCell>
-                        <TableCell className="text-xs font-mono">{sl.permit_type}</TableCell>
+                        <TableCell className="text-xs font-medium text-slate-800">{getPermitTypeLabel(sl)}</TableCell>
                         <TableCell className="text-xs">{sl.work_class}</TableCell>
                         <TableCell className="text-xs font-semibold">{sl.permits_24m.toLocaleString()}</TableCell>
                         <TableCell className="text-xs">{fmtUsd(sl.total_job_valuation_24m)}</TableCell>
@@ -1201,14 +1205,14 @@ export function PermitLocationTab({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Title className="text-xl font-bold text-slate-900">
-                    ZIP {drillSliceModal.original_zip} • {drillSliceModal.permit_type} ({drillSliceModal.work_class})
+                    ZIP {drillSliceModal.original_zip} • {getPermitTypeLabel(drillSliceModal)} ({drillSliceModal.work_class})
                   </Title>
                   <Badge color={drillSliceModal.permit_class_mapped === "Commercial" ? "emerald" : "sky"}>
                     {drillSliceModal.permit_class_mapped}
                   </Badge>
                 </div>
                 <Text className="mt-1 text-slate-500">
-                  {drillSliceModal.council_district_label} • {drillSliceModal.permit_type_desc || drillSliceModal.permit_type}
+                  {drillSliceModal.council_district_label} • Code: {drillSliceModal.permit_type}
                 </Text>
               </div>
               <button
