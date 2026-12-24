@@ -122,6 +122,55 @@ export interface SnapshotHealthRow {
   latest_snapshot_at: string | null;
 }
 
+export interface PermitLocationRow {
+  location_slice_id: string;
+  original_zip: string;
+  council_district: number | null;
+  council_district_label: string;
+  centroid_latitude: number | null;
+  centroid_longitude: number | null;
+  permit_class_mapped: string;
+  permit_type: string;
+  permit_type_desc: string | null;
+  work_class: string;
+  permits_24m: number;
+  permits_90d: number;
+  active_permits: number;
+  final_permits: number;
+  expired_or_hold_permits: number;
+  median_approval_latency_days: number | null;
+  total_job_valuation_24m: number;
+  total_new_add_sqft_24m: number;
+  total_housing_units_24m: number;
+  ev_solar_electrical_count: number;
+  remodel_finish_out_count: number;
+  new_build_addition_count: number;
+  mechanical_plumbing_count: number;
+  distinct_descriptions_count: number;
+  consolidated_descriptions: string | null;
+  latest_issue_date: string | null;
+}
+
+export interface PermitZipChangeRow {
+  zip_change_slice_id: string;
+  original_zip: string;
+  council_district: number | null;
+  council_district_label: string;
+  permit_class_mapped: string;
+  total_change_events: number;
+  unique_permits_changed: number;
+  changes_last_14d: number;
+  status_changes_count: number;
+  valuation_changes_count: number;
+  expiration_changes_count: number;
+  housing_unit_changes_count: number;
+  net_valuation_delta_usd: number;
+  net_housing_units_delta: number;
+  top_status_transitions: string | null;
+  consolidated_change_summary: string | null;
+  latest_changed_at: string | null;
+}
+
 export interface ExportMetadata {
   exported_at: string;
   project_id: string;

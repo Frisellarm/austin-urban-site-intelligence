@@ -175,6 +175,162 @@ AUDIT_QUERIES = {
     """,
 }
 
+OPTIONAL_PERMIT_EXPLORER_QUERIES = {
+    "permit_location_summary": """
+        SELECT
+            location_slice_id,
+            original_zip,
+            council_district,
+            council_district_label,
+            centroid_latitude,
+            centroid_longitude,
+            permit_class_mapped,
+            permit_type,
+            permit_type_desc,
+            work_class,
+            permits_24m,
+            permits_90d,
+            active_permits,
+            final_permits,
+            expired_or_hold_permits,
+            median_approval_latency_days,
+            total_job_valuation_24m,
+            total_new_add_sqft_24m,
+            total_housing_units_24m,
+            ev_solar_electrical_count,
+            remodel_finish_out_count,
+            new_build_addition_count,
+            mechanical_plumbing_count,
+            distinct_descriptions_count,
+            consolidated_descriptions,
+            {latest_issue_date_str_expr} AS latest_issue_date
+        FROM {table_prefix}mart_permit_location_summary{table_suffix}
+        ORDER BY permits_24m DESC, total_job_valuation_24m DESC
+    """,
+    "permit_zip_changes": """
+        SELECT
+            zip_change_slice_id,
+            original_zip,
+            council_district,
+            council_district_label,
+            permit_class_mapped,
+            total_change_events,
+            unique_permits_changed,
+            changes_last_14d,
+            status_changes_count,
+            valuation_changes_count,
+            expiration_changes_count,
+            housing_unit_changes_count,
+            net_valuation_delta_usd,
+            net_housing_units_delta,
+            top_status_transitions,
+            consolidated_change_summary,
+            latest_changed_at
+        FROM {table_prefix}mart_zip_permit_change_summary{table_suffix}
+        ORDER BY total_change_events DESC, changes_last_14d DESC
+    """,
+}
+
+# Lightweight BigQuery fallback over mart_permit_change_log (119 KB) if mart_zip_permit_change_summary
+# has not been synced to BigQuery yet.
+BQ_PERMIT_ZIP_CHANGES_FALLBACK = """
+WITH base_changes AS (
+    SELECT
+        original_zip,
+        council_district,
+        COALESCE(permit_class_mapped, 'Other') AS permit_class_mapped,
+        permit_number,
+        changed_at,
+        changed_fields,
+        change_summary,
+        prev_status_current,
+        new_status_current,
+        prev_total_job_valuation,
+        new_total_job_valuation,
+        prev_housing_units,
+        new_housing_units
+    FROM {table_prefix}mart_permit_change_log{table_suffix}
+    WHERE original_zip IS NOT NULL
+),
+status_transition_counts AS (
+    SELECT
+        original_zip,
+        council_district,
+        permit_class_mapped,
+        CONCAT(COALESCE(prev_status_current, 'NULL'), ' -> ', COALESCE(new_status_current, 'NULL'), ' (', CAST(COUNT(*) AS STRING), 'x)') AS transition_label,
+        COUNT(*) AS transition_cnt
+    FROM base_changes
+    WHERE prev_status_current IS DISTINCT FROM new_status_current
+    GROUP BY 1, 2, 3, prev_status_current, new_status_current
+),
+top_transitions AS (
+    SELECT
+        original_zip,
+        council_district,
+        permit_class_mapped,
+        STRING_AGG(transition_label, ' | ' ORDER BY transition_cnt DESC, transition_label ASC LIMIT 4) AS top_status_transitions
+    FROM status_transition_counts
+    GROUP BY 1, 2, 3
+),
+recent_diff_highlights AS (
+    SELECT
+        original_zip,
+        council_district,
+        permit_class_mapped,
+        STRING_AGG(CONCAT(permit_number, ': ', SUBSTR(change_summary, 1, 110)), ' || ' ORDER BY changed_at DESC, permit_number ASC LIMIT 4) AS consolidated_change_summary
+    FROM base_changes
+    WHERE change_summary IS NOT NULL AND TRIM(change_summary) != ''
+    GROUP BY 1, 2, 3
+),
+agg_changes AS (
+    SELECT
+        original_zip,
+        council_district,
+        COALESCE(CONCAT('District ', CAST(council_district AS STRING)), 'Unassigned / ETJ') AS council_district_label,
+        permit_class_mapped,
+        COUNT(*) AS total_change_events,
+        COUNT(DISTINCT permit_number) AS unique_permits_changed,
+        COUNTIF(TIMESTAMP(changed_at) >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 14 DAY)) AS changes_last_14d,
+        COUNTIF(CONTAINS_SUBSTR(changed_fields, 'status_current')) AS status_changes_count,
+        COUNTIF(CONTAINS_SUBSTR(changed_fields, 'total_job_valuation')) AS valuation_changes_count,
+        COUNTIF(CONTAINS_SUBSTR(changed_fields, 'expires_date')) AS expiration_changes_count,
+        COUNTIF(CONTAINS_SUBSTR(changed_fields, 'housing_units')) AS housing_unit_changes_count,
+        ROUND(SUM(COALESCE(new_total_job_valuation, 0.0) - COALESCE(prev_total_job_valuation, 0.0)), 2) AS net_valuation_delta_usd,
+        SUM(COALESCE(new_housing_units, 0) - COALESCE(prev_housing_units, 0)) AS net_housing_units_delta,
+        MAX(changed_at) AS latest_changed_at
+    FROM base_changes
+    GROUP BY 1, 2, 3, 4
+)
+SELECT
+    CONCAT(ac.original_zip, '|', COALESCE(CAST(ac.council_district AS STRING), 'UNASSIGNED'), '|', ac.permit_class_mapped) AS zip_change_slice_id,
+    ac.original_zip,
+    ac.council_district,
+    ac.council_district_label,
+    ac.permit_class_mapped,
+    ac.total_change_events,
+    ac.unique_permits_changed,
+    ac.changes_last_14d,
+    ac.status_changes_count,
+    ac.valuation_changes_count,
+    ac.expiration_changes_count,
+    ac.housing_unit_changes_count,
+    ac.net_valuation_delta_usd,
+    ac.net_housing_units_delta,
+    tt.top_status_transitions,
+    rh.consolidated_change_summary,
+    ac.latest_changed_at
+FROM agg_changes AS ac
+LEFT JOIN top_transitions AS tt
+    ON ac.original_zip = tt.original_zip
+   AND COALESCE(ac.council_district, -1) = COALESCE(tt.council_district, -1)
+   AND ac.permit_class_mapped = tt.permit_class_mapped
+LEFT JOIN recent_diff_highlights AS rh
+    ON ac.original_zip = rh.original_zip
+   AND COALESCE(ac.council_district, -1) = COALESCE(rh.council_district, -1)
+   AND ac.permit_class_mapped = rh.permit_class_mapped
+ORDER BY ac.total_change_events DESC, ac.changes_last_14d DESC
+"""
+
 
 def json_default(obj: Any) -> Any:
     if isinstance(obj, (dt.date, dt.datetime)):
@@ -266,6 +422,7 @@ def main() -> None:
         table_suffix = ""
         issue_month_str_expr = "STRFTIME(CAST(issue_month AS DATE), '%Y-%m-%d')"
         changed_date_str_expr = "STRFTIME(CAST(changed_date AS DATE), '%Y-%m-%d')"
+        latest_issue_date_str_expr = "STRFTIME(CAST(latest_issue_date AS DATE), '%Y-%m-%d')"
         cutoff_date_expr = "CAST(CURRENT_DATE - INTERVAL '36 months' AS DATE)"
     else:
         conn = None
@@ -275,6 +432,7 @@ def main() -> None:
         table_suffix = "`"
         issue_month_str_expr = "FORMAT_DATE('%Y-%m-%d', issue_month)"
         changed_date_str_expr = "FORMAT_DATE('%Y-%m-%d', changed_date)"
+        latest_issue_date_str_expr = "FORMAT_DATE('%Y-%m-%d', latest_issue_date)"
         cutoff_date_expr = "DATE_SUB(CURRENT_DATE(), INTERVAL 36 MONTH)"
 
     try:
@@ -319,6 +477,44 @@ def main() -> None:
                     rows = []
             out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
             metadata["counts"][audit_name] = len(rows)
+            print(f"Exported {len(rows)} rows -> {out_path}")
+
+        for opt_name, opt_template in OPTIONAL_PERMIT_EXPLORER_QUERIES.items():
+            out_path = args.output_dir / f"{opt_name}.json"
+            sql = opt_template.format(
+                table_prefix=table_prefix,
+                table_suffix=table_suffix,
+                latest_issue_date_str_expr=latest_issue_date_str_expr,
+            )
+            if conn is not None:
+                try:
+                    cur = conn.execute(sql)
+                    col_names = [desc[0] for desc in cur.description]
+                    rows = [dict(zip(col_names, row)) for row in cur.fetchall()]
+                except duckdb.CatalogException:
+                    print(f"DuckDB table for {opt_name} not built yet; emitting empty array.")
+                    rows = []
+            else:
+                try:
+                    rows = [dict(row.items()) for row in client.query(sql, job_config=job_config).result()]
+                except NotFound:
+                    if opt_name == "permit_zip_changes":
+                        try:
+                            fb_sql = BQ_PERMIT_ZIP_CHANGES_FALLBACK.format(
+                                table_prefix=table_prefix,
+                                table_suffix=table_suffix,
+                            )
+                            rows = [dict(row.items()) for row in client.query(fb_sql, job_config=job_config).result()]
+                        except NotFound:
+                            rows = []
+                    else:
+                        print(f"Table for {opt_name} not materialized in BigQuery yet; emitting empty array.")
+                        rows = []
+            out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
+            metadata["counts"][opt_name] = len(rows)
+            for r in rows:
+                if r.get("original_zip"):
+                    zip_codes.add(str(r["original_zip"]))
             print(f"Exported {len(rows)} rows -> {out_path}")
     finally:
         if conn is not None:

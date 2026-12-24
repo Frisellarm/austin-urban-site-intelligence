@@ -24,14 +24,17 @@ import {
   TextInput,
   Title,
 } from "@tremor/react";
-import { MapPin, RotateCcw, Search, Zap, Building2, History } from "lucide-react";
+import { MapPin, RotateCcw, Search, Zap, Building2, History, Compass } from "lucide-react";
 import { AuditLogTab } from "./components/AuditLogTab";
 import { AustinMap, MapMarkerPoint } from "./components/AustinMap";
 import { InfoTooltip } from "./components/InfoTooltip";
+import { PermitLocationTab } from "./components/PermitLocationTab";
 import type {
   AuditChangeRow,
   EvParkSite,
   ExportMetadata,
+  PermitLocationRow,
+  PermitZipChangeRow,
   SiteTier,
   SnapshotHealthRow,
   ZipBusinessGrowth,
@@ -71,6 +74,8 @@ export function App() {
   const [velocity, setVelocity] = useState<ZipPermitVelocity[]>([]);
   const [auditRows, setAuditRows] = useState<AuditChangeRow[]>([]);
   const [snapshotHealth, setSnapshotHealth] = useState<SnapshotHealthRow[]>([]);
+  const [permitLocationRows, setPermitLocationRows] = useState<PermitLocationRow[]>([]);
+  const [permitZipChanges, setPermitZipChanges] = useState<PermitZipChangeRow[]>([]);
   const [zipBoundaries, setZipBoundaries] = useState<GeoJsonObject | null>(null);
   const [metadata, setMetadata] = useState<ExportMetadata | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,24 +96,30 @@ export function App() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [evRes, growthRes, velRes, metaRes, geoRes, auditRes, healthRes] = await Promise.all([
-          fetch("./data/ev_park_sites.json"),
-          fetch("./data/zip_business_growth.json"),
-          fetch("./data/zip_permit_velocity.json"),
-          fetch("./data/metadata.json"),
-          fetch("./data/austin_zip_boundaries.geojson").catch(() => null),
-          fetch("./data/audit_log_14d.json").catch(() => null),
-          fetch("./data/snapshot_health.json").catch(() => null),
-        ]);
-        const [evJson, growthJson, velJson, metaJson, geoJson, auditJson, healthJson] = await Promise.all([
-          evRes.json(),
-          growthRes.json(),
-          velRes.json(),
-          metaRes.json(),
-          geoRes && geoRes.ok ? geoRes.json() : Promise.resolve(null),
-          auditRes && auditRes.ok ? auditRes.json() : Promise.resolve([]),
-          healthRes && healthRes.ok ? healthRes.json() : Promise.resolve([]),
-        ]);
+        const [evRes, growthRes, velRes, metaRes, geoRes, auditRes, healthRes, locRes, zipChgRes] =
+          await Promise.all([
+            fetch("./data/ev_park_sites.json"),
+            fetch("./data/zip_business_growth.json"),
+            fetch("./data/zip_permit_velocity.json"),
+            fetch("./data/metadata.json"),
+            fetch("./data/austin_zip_boundaries.geojson").catch(() => null),
+            fetch("./data/audit_log_14d.json").catch(() => null),
+            fetch("./data/snapshot_health.json").catch(() => null),
+            fetch("./data/permit_location_summary.json").catch(() => null),
+            fetch("./data/permit_zip_changes.json").catch(() => null),
+          ]);
+        const [evJson, growthJson, velJson, metaJson, geoJson, auditJson, healthJson, locJson, zipChgJson] =
+          await Promise.all([
+            evRes.json(),
+            growthRes.json(),
+            velRes.json(),
+            metaRes.json(),
+            geoRes && geoRes.ok ? geoRes.json() : Promise.resolve(null),
+            auditRes && auditRes.ok ? auditRes.json() : Promise.resolve([]),
+            healthRes && healthRes.ok ? healthRes.json() : Promise.resolve([]),
+            locRes && locRes.ok ? locRes.json() : Promise.resolve([]),
+            zipChgRes && zipChgRes.ok ? zipChgRes.json() : Promise.resolve([]),
+          ]);
         setEvSites(evJson);
         setZipGrowth(growthJson);
         setVelocity(velJson);
@@ -116,6 +127,8 @@ export function App() {
         setZipBoundaries(geoJson);
         setAuditRows(Array.isArray(auditJson) ? auditJson : []);
         setSnapshotHealth(Array.isArray(healthJson) ? healthJson : []);
+        setPermitLocationRows(Array.isArray(locJson) ? locJson : []);
+        setPermitZipChanges(Array.isArray(zipChgJson) ? zipChgJson : []);
       } catch (err) {
         console.error("Failed loading dashboard JSON files:", err);
       } finally {
@@ -503,6 +516,7 @@ export function App() {
         <TabList variant="solid" color="emerald">
           <Tab icon={Zap}>EV Park Site Finder</Tab>
           <Tab icon={Building2}>Permitting Bottlenecks &amp; Growth</Tab>
+          <Tab icon={Compass}>Permit Explorer by Location</Tab>
           <Tab icon={History}>Snapshot Audit Log (14d)</Tab>
         </TabList>
 
@@ -1014,7 +1028,17 @@ export function App() {
             </Card>
           </TabPanel>
 
-          {/* VIEW 3: SNAPSHOT AUDIT LOG (14D) */}
+          {/* VIEW 3: PERMIT EXPLORER BY LOCATION / ZIP */}
+          <TabPanel>
+            <PermitLocationTab
+              locationRows={permitLocationRows}
+              zipChangeRows={permitZipChanges}
+              zipBoundaries={zipBoundaries}
+              isVisible={activeTab === 2}
+            />
+          </TabPanel>
+
+          {/* VIEW 4: SNAPSHOT AUDIT LOG (14D) */}
           <TabPanel>
             <AuditLogTab
               auditRows={auditRows}
