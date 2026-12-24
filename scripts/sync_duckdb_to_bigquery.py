@@ -48,6 +48,7 @@ DEFAULT_AUDIT_MART_TABLES = [
     "mart_snapshot_health",
     "mart_zoning_change_log",
     "mart_permit_change_log",
+    "mart_zip_permit_change_summary",
 ]
 
 DEFAULT_SNAPSHOT_TABLES = [

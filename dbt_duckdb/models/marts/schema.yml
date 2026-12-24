@@ -456,3 +456,134 @@ models:
           - not_null
       - name: latest_snapshot_at
         description: Most recent dbt_updated_at timestamp observed in the snapshot table.
+
+  - name: mart_permit_location_summary
+    description: >
+      Pre-aggregated permit frequency, status mix, valuation, review latency, and
+      consolidated permit scope descriptions by ZIP code, council district, permit class,
+      permit type, and work class over the trailing 24 months.
+    columns:
+      - name: location_slice_id
+        description: Unique composite surrogate key (original_zip|council_district|permit_class_mapped|permit_type|work_class).
+        data_tests:
+          - unique
+          - not_null
+      - name: original_zip
+        description: Standardized 5-digit Austin ZIP code.
+        data_tests:
+          - not_null
+      - name: council_district
+        description: Austin City Council District integer (1-10), or NULL for unassigned/ETJ permits.
+      - name: council_district_label
+        description: Friendly label (e.g., District 9 or Unassigned / ETJ).
+      - name: centroid_latitude
+        description: Mean latitude (WGS84) of permits in this ZIP/district/work-class slice.
+      - name: centroid_longitude
+        description: Mean longitude (WGS84) of permits in this ZIP/district/work-class slice.
+      - name: permit_class_mapped
+        description: Standardized permit category (Commercial, Residential, or Other).
+        data_tests:
+          - not_null
+      - name: permit_type
+        description: Standardized permit type code (e.g., BP, EP, MP, PP, DS).
+        data_tests:
+          - not_null
+      - name: permit_type_desc
+        description: Human-readable permit type description.
+      - name: work_class
+        description: Scope of work classification (e.g., New, Remodel, Repair, Addition).
+        data_tests:
+          - not_null
+      - name: permits_24m
+        description: Total permits issued in this location and category slice over the trailing 24 months.
+        data_tests:
+          - not_null
+      - name: permits_90d
+        description: Permits issued in this slice over the trailing 90 days.
+        data_tests:
+          - not_null
+      - name: active_permits
+        description: Count of permits in Active status.
+        data_tests:
+          - not_null
+      - name: final_permits
+        description: Count of permits in Final, Finaled, or Closed status.
+        data_tests:
+          - not_null
+      - name: expired_or_hold_permits
+        description: Count of permits currently in Expired, On Hold, Pending, or Hold status.
+        data_tests:
+          - not_null
+      - name: median_approval_latency_days
+        description: Median calendar days from application to issuance for permits with valid non-inverted dates.
+      - name: total_job_valuation_24m
+        description: Total declared construction valuation (USD) over the trailing 24 months.
+      - name: total_new_add_sqft_24m
+        description: Total newly constructed or modified square footage over the trailing 24 months.
+      - name: total_housing_units_24m
+        description: Total residential housing units permitted over the trailing 24 months.
+      - name: ev_solar_electrical_count
+        description: Permits whose description mentions EV charging, solar, battery, or electrical service upgrades.
+      - name: remodel_finish_out_count
+        description: Permits whose description mentions remodel, finish-out, tenant, interior, or renovation work.
+      - name: new_build_addition_count
+        description: Permits whose description mentions new construction, additions, ADUs, duplexes, or multifamily builds.
+      - name: mechanical_plumbing_count
+        description: Permits whose description mentions HVAC, mechanical, plumbing, water heater, irrigation, or sewer work.
+      - name: distinct_descriptions_count
+        description: Count of unique non-empty permit scope description strings consolidated into this slice.
+      - name: consolidated_descriptions
+        description: Top 3 highest-valuation unique permit work descriptions concatenated for quick location drill-down.
+      - name: latest_issue_date
+        description: Most recent permit issue_date observed in this location slice.
+
+  - name: mart_zip_permit_change_summary
+    description: >
+      Consolidated permit snapshot change frequencies, valuation/unit deltas, status transition
+      counts, and rolled-up diff summaries grouped by ZIP code, council district, and permit class.
+    columns:
+      - name: zip_change_slice_id
+        description: Unique composite surrogate key (original_zip|council_district|permit_class_mapped).
+        data_tests:
+          - unique
+          - not_null
+      - name: original_zip
+        description: Standardized 5-digit Austin ZIP code.
+        data_tests:
+          - not_null
+      - name: council_district
+        description: Austin City Council District integer (1-10), or NULL for unassigned/ETJ permits.
+      - name: council_district_label
+        description: Friendly label (e.g., District 9 or Unassigned / ETJ).
+      - name: permit_class_mapped
+        description: Standardized permit category (Commercial, Residential, or Other).
+      - name: total_change_events
+        description: Total post-baseline SCD Type 2 change events recorded for permits in this ZIP/district/class slice.
+        data_tests:
+          - not_null
+      - name: unique_permits_changed
+        description: Count of distinct permit_number entities with post-baseline updates in this slice.
+        data_tests:
+          - not_null
+      - name: changes_last_14d
+        description: Post-baseline permit change events recorded within the trailing 14 days.
+        data_tests:
+          - not_null
+      - name: status_changes_count
+        description: Frequency count of permit status_current changes in this slice.
+      - name: valuation_changes_count
+        description: Frequency count of total_job_valuation changes in this slice.
+      - name: expiration_changes_count
+        description: Frequency count of expires_date changes (renewals/extensions) in this slice.
+      - name: housing_unit_changes_count
+        description: Frequency count of housing_units changes in this slice.
+      - name: net_valuation_delta_usd
+        description: Cumulative valuation change (USD) across tracked post-baseline transitions in this slice.
+      - name: net_housing_units_delta
+        description: Net change in permitted housing units across tracked transitions in this slice.
+      - name: top_status_transitions
+        description: Top status_current transitions with frequency counts (e.g., Active -> Final (14x)).
+      - name: consolidated_change_summary
+        description: Rolled-up recent permit diff highlights concatenated for fast ZIP-level review.
+      - name: latest_changed_at
+        description: Most recent UTC change timestamp observed in this ZIP/district/class slice.
