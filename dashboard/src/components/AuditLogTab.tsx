@@ -35,6 +35,39 @@ const DATASET_BADGE: Record<AuditChangeRow["dataset_name"], "emerald" | "sky" | 
   "TxDOT Traffic": "amber",
 };
 
+const DATASET_DESCRIPTIONS: Record<AuditChangeRow["dataset_name"], string> = {
+  Permits:
+    "City of Austin issued construction permits (3syk-w9eu). Tracks post-baseline changes in status, expiration date, issue date, declared valuation, sqft, housing units, permit class, and work class.",
+  "Zoning Cases":
+    "City of Austin AMANDA zoning and rezoning cases (edir-dcnf). Tracks review status progression, zoning code changes, land-use proposals, decision dates, and active/mixed-use flags.",
+  "TxDOT Traffic":
+    "TxDOT Austin-metro road segment traffic counts (AADT). Tracks annual updates to Annual Average Daily Traffic volume, extract date, and major-corridor classification.",
+};
+
+const TRACKED_FIELD_DESCRIPTIONS: Record<string, string> = {
+  status_current: "Current City of Austin review or issuance status of the construction permit (e.g., Active, Final, Expired).",
+  status_date: "Date of the latest municipal status update recorded in the City of Austin source system.",
+  expires_date: "Permit expiration date; changes typically reflect permit extensions or renewals.",
+  issue_date: "Calendar date when the construction permit was officially issued.",
+  total_job_valuation: "Declared construction job valuation in USD reported on the permit.",
+  total_new_add_sqft: "Newly constructed or modified building square footage covered by the permit.",
+  housing_units: "Number of residential dwelling units added or modified by the permit.",
+  permit_class_mapped: "Standardized property category grouping raw permit classes into Residential or Commercial.",
+  work_class: "Permit work classification (e.g., New, Remodel, Repair, Addition).",
+  detailed_status: "Current AMANDA zoning case workflow review status (e.g., Pending, Staff Review, Approved).",
+  existing_zoning: "Pre-application municipal zoning district code for the parcel.",
+  proposed_zoning: "Requested or approved municipal zoning district code (e.g., CS-MU-V).",
+  existing_land_use: "Pre-application land use classification code for the parcel.",
+  proposed_land_use: "Proposed Future Land Use Map (FLUM) or land use classification code.",
+  final_date: "Final city council decision, ordinance, or case closure date.",
+  is_active_zoning_case: "Boolean flag indicating whether the zoning case remains actively under review.",
+  is_commercial_or_mixed_use_rezoning:
+    "Boolean flag indicating whether proposed zoning or land use targets commercial, mixed-use, or transit-oriented development.",
+  aadt_current: "Annual Average Daily Traffic (vehicles/day) measured on the TxDOT roadway segment.",
+  extract_date: "TxDOT dataset annual extract stamp identifying the traffic count survey vintage.",
+  is_major_corridor: "Boolean flag indicating a high-traffic corridor with AADT >= 15,000 vehicles/day.",
+};
+
 const SAMPLE_AUDIT_ROWS: AuditChangeRow[] = [
   {
     audit_id: "Permits|2026-148201 BP|v2",
@@ -247,8 +280,14 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
       {/* Filter Bar */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             <div className="w-52">
+              <Text className="text-xs font-medium text-slate-600 mb-1">
+                <InfoTooltip
+                  label="Dataset"
+                  description="Filter audit history by snapshotted source domain (Permits, Zoning Cases, or TxDOT Traffic)."
+                />
+              </Text>
               <Select value={selectedDataset} onValueChange={setSelectedDataset} placeholder="Filter Dataset">
                 <SelectItem value="ALL">All Snapshotted Datasets</SelectItem>
                 <SelectItem value="Permits">Permits</SelectItem>
@@ -257,6 +296,12 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
               </Select>
             </div>
             <div className="w-56">
+              <Text className="text-xs font-medium text-slate-600 mb-1">
+                <InfoTooltip
+                  label="Changed Field"
+                  description="Filter to records where a specific tracked column (`check_cols`) modified between versions."
+                />
+              </Text>
               <Select value={selectedField} onValueChange={setSelectedField} placeholder="Filter Changed Field">
                 <SelectItem value="ALL">All Changed Fields</SelectItem>
                 {availableFields.map((field) => (
@@ -267,6 +312,12 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
               </Select>
             </div>
             <div className="w-64">
+              <Text className="text-xs font-medium text-slate-600 mb-1">
+                <InfoTooltip
+                  label="Keyword Search"
+                  description="Matches record keys (permit #, folder RSN, corridor ID), ZIP codes, changed column names, and `prev -> new` diff values."
+                />
+              </Text>
               <TextInput
                 icon={Search}
                 placeholder="Search ID, ZIP, or field diff..."
@@ -291,7 +342,7 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
           <Text>
             <InfoTooltip
               label="Rows Changed (Last 14d)"
-              description="Total post-baseline SCD Type 2 record updates detected over the trailing 14 days (excludes initial load baselines)."
+              description="Total post-baseline SCD Type 2 record updates detected over the trailing 14 days from `mart_snapshot_audit_log_14d` (excludes initial v1 load baselines)."
             />
           </Text>
           <Metric>{kpis.total14d.toLocaleString()}</Metric>
@@ -303,7 +354,7 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
           <Text>
             <InfoTooltip
               label="Permits Updated (14d)"
-              description="Issued construction permits whose status, expiration date, valuation, or housing units changed in the last 14 days."
+              description="Issued construction permits (`snap_austin_permits`) whose status, status/issue/expiration dates, valuation, sqft, units, or class changed in the last 14 days."
             />
           </Text>
           <Metric>{kpis.permits14d.toLocaleString()}</Metric>
@@ -313,7 +364,7 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
           <Text>
             <InfoTooltip
               label="Zoning Cases Updated (14d)"
-              description="Zoning/rezoning cases whose review status, proposed zoning, or final decision date changed in the last 14 days."
+              description="Austin AMANDA zoning/rezoning cases (`snap_austin_zoning_cases`) whose review status, zoning/land-use codes, decision date, or flags changed in the last 14 days."
             />
           </Text>
           <Metric>{kpis.zoning14d.toLocaleString()}</Metric>
@@ -323,7 +374,7 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
           <Text>
             <InfoTooltip
               label="Active Tracked Entities"
-              description="Current open records (dbt_valid_to IS NULL) monitored across all three SCD Type 2 snapshot tables."
+              description="Current open records (`dbt_valid_to IS NULL`) summarized in `mart_snapshot_health` across Permits, Zoning Cases, and TxDOT Traffic snapshots."
             />
           </Text>
           <Metric>{kpis.activeTracked.toLocaleString()}</Metric>
@@ -336,8 +387,13 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
         <Card>
           <Flex justifyContent="between" alignItems="center" className="mb-3">
             <div>
-              <Title>Snapshot Coverage &amp; 14-Day Summary</Title>
-              <Text>Click a dataset row to filter the change log below.</Text>
+              <Title>
+                <InfoTooltip
+                  label="Snapshot Coverage & 14-Day Summary"
+                  description="Health summary from `mart_snapshot_health` showing active entities, closed historical versions, and trailing 14-day transitions per snapshot table."
+                />
+              </Title>
+              <Text>Click a dataset row to filter the change log; hover headers or names for details.</Text>
             </div>
             <Flex alignItems="center" className="gap-2">
               {snapshotHealth.length > 0 && (
@@ -355,68 +411,121 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
               No local DuckDB snapshot coverage loaded yet (`export_marts.py --target local`).
             </Text>
           ) : (
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Dataset</TableHeaderCell>
-                  <TableHeaderCell>Snapshot Table</TableHeaderCell>
-                  <TableHeaderCell>
-                    <InfoTooltip
-                      label="Active Rows"
-                      description="Current active entities (dbt_valid_to IS NULL) monitored in this snapshot table."
-                    />
-                  </TableHeaderCell>
-                  <TableHeaderCell>
-                    <InfoTooltip
-                      label="History Versions"
-                      description="Superseded row versions closed out (dbt_valid_to IS NOT NULL) when tracked attributes changed."
-                    />
-                  </TableHeaderCell>
-                  <TableHeaderCell>
-                    <InfoTooltip
-                      label="14d Updates"
-                      description="Post-baseline updates recorded in this snapshot over the trailing 14 days."
-                    />
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {snapshotHealth.map((h) => {
-                  const active = selectedDataset === h.dataset_name;
-                  return (
-                    <TableRow
-                      key={h.snapshot_table}
-                      onClick={() =>
-                        setSelectedDataset((cur) => (cur === h.dataset_name ? "ALL" : h.dataset_name))
-                      }
-                      className={`cursor-pointer ${
-                        active ? "bg-emerald-50 font-semibold" : "hover:bg-slate-50"
-                      }`}
-                    >
-                      <TableCell>
-                        <Badge color={DATASET_BADGE[h.dataset_name]}>{h.dataset_name}</Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{h.snapshot_table}</TableCell>
-                      <TableCell>{h.active_records.toLocaleString()}</TableCell>
-                      <TableCell>{h.historical_versions.toLocaleString()}</TableCell>
-                      <TableCell>{h.changes_last_14d.toLocaleString()}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="Dataset"
+                        description="Friendly pipeline domain monitored by dbt SCD Type 2 snapshots."
+                      />
+                    </TableHeaderCell>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="Snapshot Table"
+                        description="Physical table in the `snapshots` schema storing versioned rows (`dbt_scd_id`, `dbt_valid_from`, `dbt_valid_to`)."
+                      />
+                    </TableHeaderCell>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="Active Rows"
+                        description="Current active entities (`dbt_valid_to IS NULL`) monitored in this snapshot table."
+                      />
+                    </TableHeaderCell>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="History Versions"
+                        description="Superseded row versions closed out (`dbt_valid_to IS NOT NULL`) when tracked attributes changed."
+                      />
+                    </TableHeaderCell>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="14d Updates"
+                        description="Post-baseline updates recorded in this snapshot over the trailing 14 days."
+                      />
+                    </TableHeaderCell>
+                    <TableHeaderCell>
+                      <InfoTooltip
+                        label="Latest Run"
+                        description="Most recent `dbt_updated_at` timestamp (UTC) evaluated for this snapshot table."
+                      />
+                    </TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {snapshotHealth.map((h) => {
+                    const active = selectedDataset === h.dataset_name;
+                    return (
+                      <TableRow
+                        key={h.snapshot_table}
+                        onClick={() =>
+                          setSelectedDataset((cur) => (cur === h.dataset_name ? "ALL" : h.dataset_name))
+                        }
+                        className={`cursor-pointer ${
+                          active ? "bg-emerald-50 font-semibold" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <TableCell>
+                          <Badge color={DATASET_BADGE[h.dataset_name]}>
+                            <InfoTooltip
+                              label={h.dataset_name}
+                              description={DATASET_DESCRIPTIONS[h.dataset_name]}
+                              className="border-none"
+                            />
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{h.snapshot_table}</TableCell>
+                        <TableCell>{h.active_records.toLocaleString()}</TableCell>
+                        <TableCell>{h.historical_versions.toLocaleString()}</TableCell>
+                        <TableCell>{h.changes_last_14d.toLocaleString()}</TableCell>
+                        <TableCell className="text-xs text-slate-500 whitespace-nowrap">
+                          {fmtTimestamp(h.latest_snapshot_at)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </Card>
 
         <Card>
-          <Title>Most Frequently Changed Fields (14d)</Title>
-          <Text className="mb-4">Columns triggering new SCD Type 2 versions via `snapshot_changes`.</Text>
+          <Title>
+            <InfoTooltip
+              label="Most Frequently Changed Fields (14d)"
+              description="Frequency of tracked columns (`check_cols`) that changed between snapshot versions over the trailing 14 days via the `snapshot_changes` macro."
+            />
+          </Title>
+          <Text className="mb-4">
+            Columns triggering new SCD Type 2 versions via `snapshot_changes`. Hover a field pill below to view its definition.
+          </Text>
           {fieldFrequencyData.length === 0 ? (
             <Text className="text-slate-500 py-8 text-center">
               No field transitions recorded in the current filter window.
             </Text>
           ) : (
-            <BarList data={fieldFrequencyData} color="emerald" />
+            <div className="space-y-4">
+              <BarList data={fieldFrequencyData} color="emerald" />
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                {fieldFrequencyData.map(({ name }) => (
+                  <span
+                    key={name}
+                    className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-mono text-slate-700"
+                  >
+                    <InfoTooltip
+                      label={name}
+                      description={
+                        TRACKED_FIELD_DESCRIPTIONS[name] ??
+                        "Tracked snapshot attribute monitored for SCD Type 2 transitions."
+                      }
+                      className="border-none"
+                    />
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
         </Card>
       </Grid>
@@ -424,7 +533,12 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
       {/* Daily Change Timeline */}
       {dailyTrendData.length > 0 && (
         <Card>
-          <Title>Daily Snapshot Updates (Last 14 Days)</Title>
+          <Title>
+            <InfoTooltip
+              label="Daily Snapshot Updates (Last 14 Days)"
+              description="Daily count of post-baseline attribute changes grouped by UTC change date (`changed_date`) and snapshotted dataset."
+            />
+          </Title>
           <Text className="mb-2">Post-baseline attribute changes grouped by dataset and run date.</Text>
           <BarChart
             className="h-56"
@@ -442,9 +556,14 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
       <Card>
         <Flex justifyContent="between" alignItems="center" className="mb-4 flex-wrap gap-2">
           <div>
-            <Title>14-Day Record Change Audit Log</Title>
+            <Title>
+              <InfoTooltip
+                label="14-Day Record Change Audit Log"
+                description="Version-over-version diff log from `mart_snapshot_audit_log_14d` generated by the `snapshot_changes` dbt macro using SQL LAG window functions."
+              />
+            </Title>
             <Text>
-              Showing {filteredRows.length} changed versions with exact `prev -&gt; new` field diffs.
+              Showing {filteredRows.length} changed versions with exact `prev -&gt; new` field diffs. Hover column headers or field badges for definitions.
             </Text>
           </div>
           {isShowingSample && <Badge color="amber">Sample Preview</Badge>}
@@ -453,16 +572,46 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
           <Table>
             <TableHead>
               <TableRow>
-                <TableHeaderCell>Changed At</TableHeaderCell>
-                <TableHeaderCell>Dataset</TableHeaderCell>
-                <TableHeaderCell>Record Key</TableHeaderCell>
-                <TableHeaderCell>Context / ZIP</TableHeaderCell>
-                <TableHeaderCell>Version</TableHeaderCell>
-                <TableHeaderCell>Fields Changed</TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Changed At"
+                    description="UTC timestamp (`dbt_valid_from`) when the updated snapshot version became effective."
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Dataset"
+                    description="Source dataset domain (`Permits`, `Zoning Cases`, or `TxDOT Traffic`) that recorded the change."
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Record Key"
+                    description="Primary business key: `permit_number` (Permits), `folder_rsn` AMANDA ID (Zoning Cases), or `object_id` corridor ID (TxDOT Traffic)."
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Context / ZIP"
+                    description="Entity descriptor (`permit_class_mapped`, `case_number`, or `route_name`), 5-digit Austin ZIP code, and Council District when mapped."
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Version"
+                    description="Sequential SCD Type 2 version per entity (`v2+` indicates post-baseline transitions; `v1` baseline rows are excluded)."
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell>
+                  <InfoTooltip
+                    label="Fields Changed"
+                    description="Tracked `check_cols` whose values differed from the previous version. Hover any field badge to read its column definition."
+                  />
+                </TableHeaderCell>
                 <TableHeaderCell>
                   <InfoTooltip
                     label="Diff Summary (Prev -> New)"
-                    description="Attribute-level comparison generated by the dbt snapshot_changes macro showing old vs. new values for modified fields."
+                    description="Attribute-level comparison generated by the dbt `snapshot_changes` macro showing old vs. new values for every modified column."
                   />
                 </TableHeaderCell>
               </TableRow>
@@ -479,11 +628,21 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
                   <TableRow key={row.audit_id} className="hover:bg-slate-50">
                     <TableCell className="text-xs whitespace-nowrap">{fmtTimestamp(row.changed_at)}</TableCell>
                     <TableCell>
-                      <Badge color={DATASET_BADGE[row.dataset_name]}>{row.dataset_name}</Badge>
+                      <Badge color={DATASET_BADGE[row.dataset_name]}>
+                        <InfoTooltip
+                          label={row.dataset_name}
+                          description={DATASET_DESCRIPTIONS[row.dataset_name]}
+                          className="border-none"
+                        />
+                      </Badge>
                     </TableCell>
                     <TableCell className="font-mono text-xs font-semibold">{row.record_key}</TableCell>
                     <TableCell className="text-xs">
-                      {[row.secondary_label, row.zip_code ? `ZIP ${row.zip_code}` : null]
+                      {[
+                        row.secondary_label,
+                        row.zip_code ? `ZIP ${row.zip_code}` : null,
+                        row.council_district != null ? `Dist. ${row.council_district}` : null,
+                      ]
                         .filter(Boolean)
                         .join(" • ") || "—"}
                     </TableCell>
@@ -498,7 +657,14 @@ export function AuditLogTab({ auditRows, snapshotHealth, dataSource }: AuditLogT
                           .filter(Boolean)
                           .map((field) => (
                             <Badge key={field} color="sky">
-                              {field}
+                              <InfoTooltip
+                                label={field}
+                                description={
+                                  TRACKED_FIELD_DESCRIPTIONS[field] ??
+                                  "Tracked snapshot attribute monitored for SCD Type 2 changes."
+                                }
+                                className="border-none"
+                              />
                             </Badge>
                           ))}
                       </div>
