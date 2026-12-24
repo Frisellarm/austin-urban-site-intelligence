@@ -27,6 +27,7 @@ import {
 import { MapPin, RotateCcw, Search, Zap, Building2, History } from "lucide-react";
 import { AuditLogTab } from "./components/AuditLogTab";
 import { AustinMap, MapMarkerPoint } from "./components/AustinMap";
+import { InfoTooltip } from "./components/InfoTooltip";
 import type {
   AuditChangeRow,
   EvParkSite,
@@ -551,23 +552,48 @@ export function App() {
 
             <Grid numItemsSm={2} numItemsLg={5} className="gap-4">
               <Card decoration="top" decorationColor="emerald">
-                <Text>Candidate Grid Cells</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Candidate Grid Cells"
+                    description="Count of ~1.1 km Austin spatial grid cells (lat/lon rounded to 0.01°) with at least 5 issued permits over the trailing 24 months."
+                  />
+                </Text>
                 <Metric>{fmtNum(evKpis.count)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="emerald">
-                <Text>Prime EV Park Sites</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Prime EV Park Sites"
+                    description="Top-ranked grid cells scoring >= 75.0 / 100 across corridor traffic, off-highway pull-off buffer, permit growth, rezonings, and amenities."
+                  />
+                </Text>
                 <Metric>{fmtNum(evKpis.prime)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="sky">
-                <Text>Off-Highway Sweet Spots</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Off-Highway Sweet Spots"
+                    description="Sites near a >=25,000 AADT corridor located 250m–1,800m off the highway so drivers can easily exit, charge, and stretch away from congestion."
+                  />
+                </Text>
                 <Metric>{fmtNum(evKpis.sweet)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="amber">
-                <Text>Peak Corridor AADT</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Peak Corridor AADT"
+                    description="Highest TxDOT Annual Average Daily Traffic (vehicles/day) within 2 km across the currently filtered candidate sites."
+                  />
+                </Text>
                 <Metric>{fmtNum(evKpis.peakAadt)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="indigo">
-                <Text>Commercial Valuation (24m)</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Commercial Valuation (24m)"
+                    description="Total declared USD job valuation across commercial construction permits issued over the trailing 24 months in filtered cells."
+                  />
+                </Text>
                 <Metric>{fmtCurrencyCompact(evKpis.totalValuation)}</Metric>
               </Card>
             </Grid>
@@ -604,10 +630,30 @@ export function App() {
                     <TableHead>
                       <TableRow>
                         <TableHeaderCell>ZIP</TableHeaderCell>
-                        <TableHeaderCell>Cells</TableHeaderCell>
-                        <TableHeaderCell>Top Score</TableHeaderCell>
-                        <TableHeaderCell>Max AADT</TableHeaderCell>
-                        <TableHeaderCell>Amenities</TableHeaderCell>
+                        <TableHeaderCell>
+                          <InfoTooltip
+                            label="Cells"
+                            description="Number of ~1.1 km candidate grid cells inside this ZIP code."
+                          />
+                        </TableHeaderCell>
+                        <TableHeaderCell>
+                          <InfoTooltip
+                            label="Top Score"
+                            description="Highest EV Park Opportunity Score (0–100) among candidate grid cells in this ZIP."
+                          />
+                        </TableHeaderCell>
+                        <TableHeaderCell>
+                          <InfoTooltip
+                            label="Max AADT"
+                            description="Highest TxDOT Annual Average Daily Traffic (vehicles/day) within 2 km of any cell in this ZIP."
+                          />
+                        </TableHeaderCell>
+                        <TableHeaderCell>
+                          <InfoTooltip
+                            label="Amenities"
+                            description="Combined restaurants/cafes, grocery/convenience stores, and fitness/recreation establishments (US Census ZBP) in this ZIP."
+                          />
+                        </TableHeaderCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -657,17 +703,62 @@ export function App() {
                 <Table>
                   <TableHead>
                     <TableRow>
-                      <TableHeaderCell>Grid ID</TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Grid ID"
+                          description="~1.1 km spatial grid cell identifier formed by rounding permit coordinates to 2 decimal places (lat|lon)."
+                        />
+                      </TableHeaderCell>
                       <TableHeaderCell>ZIP</TableHeaderCell>
                       <TableHeaderCell>District</TableHeaderCell>
-                      <TableHeaderCell>Tier</TableHeaderCell>
-                      <TableHeaderCell>Score</TableHeaderCell>
-                      <TableHeaderCell>Nearest Major Route</TableHeaderCell>
-                      <TableHeaderCell>Max AADT (2km)</TableHeaderCell>
-                      <TableHeaderCell>Buffer (m)</TableHeaderCell>
-                      <TableHeaderCell>Comm. Permits</TableHeaderCell>
-                      <TableHeaderCell>Mixed-Use Rezonings</TableHeaderCell>
-                      <TableHeaderCell>Stretch/Dine Est.</TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Tier"
+                          description="Priority band from Score: Prime (>=75), High Potential (55–74), Emerging (35–54), Monitor (<35)."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Score"
+                          description="Weighted 0–100 EV Park Opportunity Score: 30% traffic (2km), 20% off-highway buffer (250m–1.8km), 25% permit growth, 15% rezonings (1.5km), 10% amenities."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Nearest Major Route"
+                          description="Closest TxDOT highway or arterial carrying >= 25,000 AADT (or nearest road if none within 2.5 km)."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Max AADT (2km)"
+                          description="Peak TxDOT Annual Average Daily Traffic (vehicles/day) on any road segment within 2 km of the grid cell."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Buffer (m)"
+                          description="Straight-line distance in meters from the grid cell center to the nearest >=25,000 AADT corridor. Sweet spot is 250m–1,800m off the highway."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Comm. Permits"
+                          description="Commercial construction permits issued inside this grid cell over the trailing 24 months."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Mixed-Use Rezonings"
+                          description="Commercial or mixed-use zoning cases (CS, GR, MU, VMU, TOD, etc.) located within 1.5 km of this cell."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Stretch/Dine Est."
+                          description="Total restaurants/cafes, grocery/convenience stores, and fitness/recreation venues (Census ZBP) in the primary ZIP."
+                        />
+                      </TableHeaderCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -727,19 +818,39 @@ export function App() {
 
             <Grid numItemsSm={2} numItemsLg={4} className="gap-4">
               <Card decoration="top" decorationColor="sky">
-                <Text>Permits Issued (12m)</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Permits Issued (12m)"
+                    description="Total construction permits issued over the trailing 12 months across the filtered Austin ZIP codes or Council District."
+                  />
+                </Text>
                 <Metric>{fmtNum(growthKpis.permits12m)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="amber">
-                <Text>Avg ZIP Median Comm. Latency</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Avg ZIP Median Comm. Latency"
+                    description="Average across filtered ZIPs of each ZIP's median calendar days from application (applied_date) to issuance (issue_date) for Commercial permits."
+                  />
+                </Text>
                 <Metric>{growthKpis.avgMedianLatency.toFixed(1)} days</Metric>
               </Card>
               <Card decoration="top" decorationColor="emerald">
-                <Text>Commercial Valuation (24m)</Text>
+                <Text>
+                  <InfoTooltip
+                    label="Commercial Valuation (24m)"
+                    description="Declared total USD valuation across commercial permits issued in the trailing 24 months."
+                  />
+                </Text>
                 <Metric>{fmtCurrencyCompact(growthKpis.valuation24m)}</Metric>
               </Card>
               <Card decoration="top" decorationColor="indigo">
-                <Text>New Housing Units (24m)</Text>
+                <Text>
+                  <InfoTooltip
+                    label="New Housing Units (24m)"
+                    description="Total permitted residential housing units added across filtered ZIP codes over the trailing 24 months."
+                  />
+                </Text>
                 <Metric>{fmtNum(growthKpis.housing24m)}</Metric>
               </Card>
             </Grid>
@@ -835,13 +946,48 @@ export function App() {
                     <TableRow>
                       <TableHeaderCell>ZIP</TableHeaderCell>
                       <TableHeaderCell>District</TableHeaderCell>
-                      <TableHeaderCell>Permits (12m)</TableHeaderCell>
-                      <TableHeaderCell>Median Comm. Latency</TableHeaderCell>
-                      <TableHeaderCell>Comm. Valuation (24m)</TableHeaderCell>
-                      <TableHeaderCell>Mixed-Use Rezonings</TableHeaderCell>
-                      <TableHeaderCell>Max AADT (5km)</TableHeaderCell>
-                      <TableHeaderCell>Businesses (ZBP)</TableHeaderCell>
-                      <TableHeaderCell>Units / 100 Biz</TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Permits (12m)"
+                          description="Total construction permits issued in this ZIP code over the trailing 12 months."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Median Comm. Latency"
+                          description="Median calendar days between permit application and issuance for Commercial permits in this ZIP (excluding inverted source dates)."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Comm. Valuation (24m)"
+                          description="Total declared commercial construction valuation (USD) in this ZIP over the trailing 24 months."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Mixed-Use Rezonings"
+                          description="Commercial or mixed-use rezoning cases mapped to this ZIP code."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Max AADT (5km)"
+                          description="Peak TxDOT Annual Average Daily Traffic (vehicles/day) on any road segment within 5 km of the ZIP centroid."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Businesses (ZBP)"
+                          description="Total business establishments across all NAICS sectors from US Census 2022 ZIP Code Business Patterns."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="Units / 100 Biz"
+                          description="New housing units permitted (24m) per 100 existing ZBP businesses — signals fast-growing residential areas needing retail/EV services."
+                        />
+                      </TableHeaderCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
