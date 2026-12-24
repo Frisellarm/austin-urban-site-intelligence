@@ -300,6 +300,40 @@ models:
         description: UTC timestamp when this version was superseded (NULL for current version).
       - name: is_current
         description: True when this row represents the active snapshot version.
+      - name: case_number
+        description: Municipal zoning case number (e.g., C14-2024-0001).
+      - name: zip_code
+        description: 5-digit ZIP code parsed from site_address.
+      - name: council_district
+        description: Austin City Council District integer (1-10).
+      - name: changed_fields
+        description: Comma-separated list of tracked zoning columns that changed in this version.
+      - name: change_summary
+        description: Human-readable field-level diff (prev -> new) for every modified zoning column.
+      - name: prev_detailed_status
+        description: Zoning case review status in the immediately preceding snapshot version.
+      - name: new_detailed_status
+        description: Updated zoning case review status effective in this version.
+      - name: prev_proposed_zoning
+        description: Proposed zoning code in the immediately preceding snapshot version.
+      - name: new_proposed_zoning
+        description: Updated proposed zoning code effective in this version.
+      - name: prev_proposed_land_use
+        description: Proposed land use code in the immediately preceding snapshot version.
+      - name: new_proposed_land_use
+        description: Updated proposed land use code effective in this version.
+      - name: prev_status_date
+        description: Zoning status date in the immediately preceding snapshot version.
+      - name: new_status_date
+        description: Updated zoning status date effective in this version.
+      - name: prev_final_date
+        description: Final decision/closure date in the immediately preceding snapshot version.
+      - name: new_final_date
+        description: Updated final decision/closure date effective in this version.
+      - name: prev_is_active_zoning_case
+        description: Active zoning case flag in the immediately preceding snapshot version.
+      - name: new_is_active_zoning_case
+        description: Updated active zoning case flag effective in this version.
 
   - name: mart_permit_change_log
     description: >
@@ -320,6 +354,36 @@ models:
         description: UTC timestamp when this version was superseded (NULL for current version).
       - name: is_current
         description: True when this row represents the active snapshot version.
+      - name: original_zip
+        description: Standardized 5-digit Austin ZIP code associated with the permit.
+      - name: council_district
+        description: Austin City Council District integer (1-10).
+      - name: permit_class_mapped
+        description: Standardized property category (Residential or Commercial).
+      - name: changed_fields
+        description: Comma-separated list of tracked permit columns that changed in this version.
+      - name: change_summary
+        description: Human-readable field-level diff (prev -> new) for every modified permit column.
+      - name: prev_status_current
+        description: Permit status in the immediately preceding snapshot version.
+      - name: new_status_current
+        description: Updated permit status effective in this version.
+      - name: prev_status_date
+        description: Permit status date in the immediately preceding snapshot version.
+      - name: new_status_date
+        description: Updated permit status date effective in this version.
+      - name: prev_expires_date
+        description: Permit expiration date in the immediately preceding snapshot version.
+      - name: new_expires_date
+        description: Updated permit expiration date effective in this version.
+      - name: prev_total_job_valuation
+        description: Declared construction valuation (USD) in the immediately preceding snapshot version.
+      - name: new_total_job_valuation
+        description: Updated declared construction valuation (USD) effective in this version.
+      - name: prev_housing_units
+        description: Permitted residential housing units in the immediately preceding snapshot version.
+      - name: new_housing_units
+        description: Updated permitted residential housing units effective in this version.
 
   - name: mart_snapshot_audit_log_14d
     description: >
@@ -338,18 +402,34 @@ models:
           - accepted_values:
               arguments:
                 values: ["Permits", "Zoning Cases", "TxDOT Traffic"]
+      - name: snapshot_table
+        description: Backing dbt snapshot table name (e.g., snap_austin_permits).
       - name: record_key
         description: Primary business key of the changed record.
         data_tests:
           - not_null
+      - name: secondary_label
+        description: Contextual entity descriptor (permit class, case number, or route name).
+      - name: zip_code
+        description: 5-digit Austin ZIP code associated with the changed entity (NULL for linear AADT corridors).
+      - name: council_district
+        description: Austin City Council District (1-10) associated with the changed entity, if available.
+      - name: version_number
+        description: Sequential SCD Type 2 version number of the changed record.
+      - name: change_type
+        description: Snapshot transition classification (typically UPDATED for post-baseline changes).
       - name: changed_at
         description: UTC timestamp when the updated snapshot version became effective.
         data_tests:
           - not_null
+      - name: changed_date
+        description: Calendar date (UTC) derived from changed_at for daily grouping and dashboard filtering.
       - name: changed_fields
         description: Comma-separated list of tracked columns that changed in this version.
       - name: change_summary
         description: Human-readable field-level diff (prev -> new) for every modified column.
+      - name: is_current
+        description: True when this version is still the active snapshot record.
 
   - name: mart_snapshot_health
     description: >
@@ -360,11 +440,19 @@ models:
         data_tests:
           - unique
           - not_null
+      - name: snapshot_table
+        description: Physical dbt snapshot table name in the snapshots schema.
+      - name: total_versions
+        description: Total SCD Type 2 version rows stored in the snapshot table.
       - name: active_records
         description: Number of current (dbt_valid_to IS NULL) tracked entities.
         data_tests:
           - not_null
+      - name: historical_versions
+        description: Number of superseded historical snapshot rows (dbt_valid_to IS NOT NULL).
       - name: changes_last_14d
         description: Number of post-baseline changes captured in the trailing 14 days.
         data_tests:
           - not_null
+      - name: latest_snapshot_at
+        description: Most recent dbt_updated_at timestamp observed in the snapshot table.

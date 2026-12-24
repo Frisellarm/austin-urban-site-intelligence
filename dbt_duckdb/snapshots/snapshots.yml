@@ -21,6 +21,69 @@ snapshots:
         - is_active_zoning_case
         - is_commercial_or_mixed_use_rezoning
       hard_deletes: invalidate
+    columns:
+      - name: folder_rsn
+        description: Austin AMANDA folder RSN primary identifier.
+      - name: case_number
+        description: Municipal zoning case number (e.g., C14-2024-0001).
+      - name: permit_number
+        description: Associated zoning permit number.
+      - name: case_name
+        description: Project or applicant case name.
+      - name: case_type
+        description: High-level zoning case type.
+      - name: work_type
+        description: Zoning work type classification.
+      - name: sub_type
+        description: Case sub-type (e.g., Zoning/Rezoning).
+      - name: detailed_status
+        description: Current zoning case review status.
+      - name: existing_zoning
+        description: Pre-case zoning code.
+      - name: proposed_zoning
+        description: Requested or approved zoning code.
+      - name: existing_land_use
+        description: Pre-case land use code.
+      - name: proposed_land_use
+        description: Proposed land use code.
+      - name: is_commercial_or_mixed_use_rezoning
+        description: Flag indicating whether proposed zoning or land use targets commercial, mixed-use, or transit-oriented development.
+      - name: is_active_zoning_case
+        description: Flag indicating whether the zoning case is still actively in review.
+      - name: site_address
+        description: Site street address string.
+      - name: zip_code
+        description: Standardized 5-digit Austin ZIP code parsed from site_address.
+      - name: council_district
+        description: Austin City Council District integer (1-10).
+      - name: latitude
+        description: Site latitude (WGS84).
+      - name: longitude
+        description: Site longitude (WGS84).
+      - name: tcad_id
+        description: Travis Central Appraisal District parcel ID.
+      - name: application_start_date
+        description: Date the zoning application started.
+      - name: final_date
+        description: Final decision/closure date.
+      - name: status_date
+        description: Date of latest status update.
+      - name: data_portal_update
+        description: Austin Open Data portal update timestamp.
+      - name: _ingested_at
+        description: UTC batch ingestion timestamp.
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+      - name: _load_mode
+        description: Ingestion load mode.
+      - name: dbt_scd_id
+        description: Unique dbt surrogate identifier for each SCD Type 2 snapshot version row.
+      - name: dbt_updated_at
+        description: UTC timestamp when dbt evaluated the snapshot row.
+      - name: dbt_valid_from
+        description: UTC timestamp when this snapshot version became effective.
+      - name: dbt_valid_to
+        description: UTC timestamp when this snapshot version was superseded (NULL for current version).
 
   - name: snap_austin_permits
     description: >
@@ -45,6 +108,65 @@ snapshots:
       # Incremental permit windows only load recent issue_date/statusdate activity,
       # so older permits outside the lookback window must stay active (`ignore`).
       hard_deletes: ignore
+    columns:
+      - name: permit_number
+        description: Unique City of Austin construction permit identifier.
+      - name: permit_type
+        description: Standardized permit type code (e.g., BP, EP, MP, PP).
+      - name: permit_type_desc
+        description: Human-readable permit type description.
+      - name: work_class
+        description: Work classification (New, Remodel, Repair, Addition).
+      - name: permit_class_mapped
+        description: Standardized property category (Residential or Commercial).
+      - name: permit_class
+        description: Detailed municipal permit classification string.
+      - name: applied_date
+        description: Date the permit application was submitted.
+      - name: issue_date
+        description: Date the permit was issued.
+      - name: status_date
+        description: Date of the latest permit status update.
+      - name: calendar_year_issued
+        description: Calendar year derived from issue_date.
+      - name: expires_date
+        description: Permit expiration date.
+      - name: status_current
+        description: Current review/issuance status of the permit.
+      - name: original_zip
+        description: Standardized 5-digit Austin ZIP code associated with the permit.
+      - name: council_district
+        description: Austin City Council District integer (1-10).
+      - name: latitude
+        description: Project site latitude (WGS84).
+      - name: longitude
+        description: Project site longitude (WGS84).
+      - name: total_job_valuation
+        description: Declared construction job valuation in USD.
+      - name: total_new_add_sqft
+        description: Newly added or modified square footage covered by the permit.
+      - name: housing_units
+        description: Number of residential housing units included in the permit.
+      - name: approval_latency_days
+        description: Days elapsed between applied_date and issue_date (NULL if dates are missing or inverted).
+      - name: has_inverted_review_dates
+        description: Flag indicating issue_date precedes applied_date in the source record.
+      - name: socrata_updated_at
+        description: Socrata API row modification timestamp (`:updated_at`).
+      - name: _ingested_at
+        description: UTC timestamp when this permit record was ingested.
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+      - name: _load_mode
+        description: Ingestion load mode used during extraction.
+      - name: dbt_scd_id
+        description: Unique dbt surrogate identifier for each SCD Type 2 snapshot version row.
+      - name: dbt_updated_at
+        description: UTC timestamp when dbt evaluated the snapshot row.
+      - name: dbt_valid_from
+        description: UTC timestamp when this snapshot version became effective.
+      - name: dbt_valid_to
+        description: UTC timestamp when this snapshot version was superseded (NULL for current version).
 
   - name: snap_austin_txdot_aadt
     description: >
@@ -60,3 +182,46 @@ snapshots:
         - extract_date
         - is_major_corridor
       hard_deletes: invalidate
+    columns:
+      - name: object_id
+        description: Primary TxDOT ArcGIS feature object identifier.
+      - name: gid
+        description: TxDOT roadway global identifier.
+      - name: route_name
+        description: Official route name (e.g., IH 35, US 290, SL 1).
+      - name: route_prefix
+        description: Route prefix (IH, US, SH, SL, FM, RM).
+      - name: route_number
+        description: Route number string.
+      - name: roadbed_type
+        description: Roadbed classification (Mainlane, Frontage, etc.).
+      - name: aadt_current
+        description: Annual Average Daily Traffic count (vehicles/day).
+      - name: system_class
+        description: Functional highway system classification.
+      - name: extract_date
+        description: TxDOT dataset extract date stamp.
+      - name: shape_length_meters
+        description: Roadway segment geometry length in meters.
+      - name: latitude
+        description: Segment centroid latitude (WGS84).
+      - name: longitude
+        description: Segment centroid longitude (WGS84).
+      - name: is_major_corridor
+        description: Flag indicating high-traffic corridor (AADT >= 15,000 vehicles/day).
+      - name: is_highway_system
+        description: Flag indicating Interstate, US, State, or Loop highway system classification.
+      - name: _ingested_at
+        description: UTC batch ingestion timestamp.
+      - name: _batch_id
+        description: Unique ingestion batch identifier.
+      - name: _load_mode
+        description: Ingestion load mode.
+      - name: dbt_scd_id
+        description: Unique dbt surrogate identifier for each SCD Type 2 snapshot version row.
+      - name: dbt_updated_at
+        description: UTC timestamp when dbt evaluated the snapshot row.
+      - name: dbt_valid_from
+        description: UTC timestamp when this snapshot version became effective.
+      - name: dbt_valid_to
+        description: UTC timestamp when this snapshot version was superseded (NULL for current version).
