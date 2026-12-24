@@ -220,6 +220,11 @@ export function App() {
         `Commercial permits (24m): ${fmtNum(s.commercial_permits_24m)} | Rezonings: ${fmtNum(
           s.commercial_mixed_use_rezonings_within_1500m
         )}`,
+        (s.ev_charger_permits_24m ?? 0) > 0
+          ? `Existing EV charger permits: ${fmtNum(s.ev_charger_permits_24m)} (-${(
+              s.ev_charger_saturation_penalty ?? 0
+            ).toFixed(1)} pt penalty)`
+          : "Existing EV charger permits: 0 (no saturation penalty)",
       ],
     }));
   }, [evSites, selectedTier, sweetSpotOnly, selectedZip]);
@@ -490,7 +495,7 @@ export function App() {
             Austin Urban Growth &amp; Site Intelligence Engine
           </Title>
           <Text className="text-slate-600">
-            Code-first Tremor analytics over BigQuery marts (Permits + TxDOT AADT + Zoning + Census ZBP)
+            Monitoring incoming Austin permits to influence business expansion decisions — applied here to EV supercharger siting, bottleneck analysis, and ZIP trends
           </Text>
         </div>
         <div className="flex items-center gap-2">
@@ -734,7 +739,7 @@ export function App() {
                       <TableHeaderCell>
                         <InfoTooltip
                           label="Score"
-                          description="Weighted 0–100 EV Park Opportunity Score: 30% traffic (2km), 20% off-highway buffer (250m–1.8km), 25% permit growth, 15% rezonings (1.5km), 10% amenities."
+                          description="Weighted 0–100 EV Supercharger Opportunity Score: 30% traffic (2km), 20% off-highway buffer (250m–1.8km), 25% permit growth, 15% rezonings (1.5km), 10% amenities — minus 2.0 pts per existing EV charger permit (capped at -10.0 pts)."
                         />
                       </TableHeaderCell>
                       <TableHeaderCell>
@@ -759,6 +764,12 @@ export function App() {
                         <InfoTooltip
                           label="Comm. Permits"
                           description="Commercial construction permits issued inside this grid cell over the trailing 24 months."
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell>
+                        <InfoTooltip
+                          label="EV Permits (Penalty)"
+                          description="Existing EV charger/supercharger permits detected in this cell (24m). Each deducts -2.0 pts (up to -10.0 pts) so new superchargers target underserved areas."
                         />
                       </TableHeaderCell>
                       <TableHeaderCell>
@@ -795,6 +806,16 @@ export function App() {
                         <TableCell>{fmtNum(s.max_aadt_within_2km)}</TableCell>
                         <TableCell>{fmtNum(s.distance_to_major_corridor_meters)}</TableCell>
                         <TableCell>{fmtNum(s.commercial_permits_24m)}</TableCell>
+                        <TableCell>
+                          {(s.ev_charger_permits_24m ?? 0) > 0 ? (
+                            <Badge color="amber">
+                              {fmtNum(s.ev_charger_permits_24m)} (-
+                              {(s.ev_charger_saturation_penalty ?? 0).toFixed(0)} pts)
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-slate-400">0</span>
+                          )}
+                        </TableCell>
                         <TableCell>{fmtNum(s.commercial_mixed_use_rezonings_within_1500m)}</TableCell>
                         <TableCell>{fmtNum(s.zip_stretch_and_dine_amenities_est)}</TableCell>
                       </TableRow>

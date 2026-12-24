@@ -1,19 +1,22 @@
 # Austin Urban Growth & Site Intelligence Engine
 
-An end-to-end, **$0.00/month** analytics engineering pipeline that ingests **2.39M+ City of Austin construction permits** and enriches them with **TxDOT traffic counts**, **municipal zoning cases**, and **US Census business patterns** to track permitting bottlenecks and pinpoint high-opportunity locations for **commercial expansion and EV charging parks**.
+An end-to-end, **$0.00/month** analytics engineering pipeline built to monitor **incoming City of Austin construction permits**—tracking what is being built across town, where development and permitting bottlenecks occur, and how that growth should influence **business expansion decisions**. Enriched with **TxDOT traffic counts**, **municipal zoning cases**, and **US Census business patterns**, we apply this intelligence to **site EV superchargers** in high-opportunity, underserved locations.
 
 ### Live Dashboards
 
 - **Looker Studio (Live BigQuery):** [Austin Urban Growth & Site Intelligence Report](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d)
-- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-urban-site-intelligence/` *(custom React/Tailwind UI with bidirectional cross-filtering, Census ZCTA ZIP boundaries, and the 14-day Snapshot Audit Log tab)*
+- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-urban-site-intelligence/` *(custom React/Tailwind UI with bidirectional cross-filtering, Census ZCTA ZIP boundaries, Permit Explorer by Location, and the 14-day Snapshot Audit Log tab)*
 
 ---
 
-## Objective & Core Questions Answered
+## Project Scope & Core Questions Answered
 
-1. **Where are municipal permitting bottlenecks?** Measure approval latency (`DATE_DIFF(issue_date, applied_date, DAY)`), rolling 90-day velocity, and valuation growth by Austin ZIP code and City Council district.
-2. **Where are up-and-coming business corridors?** Combine recent commercial finish-outs/remodels (`C-1001`, `C-1000`, `Sign Permit`), housing unit growth, and active commercial/mixed-use rezonings (`edir-dcnf`).
-3. **Where should new EV charging parks be placed?** Score ~1.1 km Austin spatial grid cells that sit **250m–1,800m off major TxDOT corridors** (`>= 25,000` AADT) with nearby dining/fitness amenities — capturing commuter traffic without sitting inside highway congestion.
+**Overall Scope:** Track incoming permits entering Austin (permit types, consolidated scope tags, valuation, review velocity, and status transitions by ZIP and council district) to guide data-driven business siting and expansion decisions.  
+**Applied Use Case:** Evaluate where to place new **EV superchargers** by scoring underserved corridors with strong commercial/residential momentum and deducting points where EV charger permits already exist.
+
+1. **What is coming into town by location & ZIP?** Inspect permit types, work classes, cleaned scope tags (`Interior Remodel`, `New Duplex / Condo`, etc.), and status change flags across Austin ZIP codes and Council Districts.
+2. **Where are municipal permitting bottlenecks & growth corridors?** Measure approval latency (`DATE_DIFF(issue_date, applied_date, DAY)`), rolling 90-day velocity, commercial finish-outs/remodels (`C-1001`, `C-1000`, `Sign Permit`), housing growth, and active rezonings (`edir-dcnf`).
+3. **Where should new EV superchargers be placed?** Score ~1.1 km Austin spatial grid cells **250m–1,800m off major TxDOT corridors** (`>= 25,000` AADT) with dining/fitness amenities and incoming growth—while **deducting `-2.0 pts` per existing EV charger permit (capped at `-10.0 pts`)** so superchargers prioritize underserved areas instead of duplicating existing chargers.
 
 ---
 

@@ -7,9 +7,12 @@
 
 /*
   Mart: EV Park & Commercial Expansion Site Opportunities (~1.1 km spatial grid).
-  - Identifies Austin locations combining high nearby corridor traffic (TxDOT AADT),
-    an off-highway buffer so drivers can pull off and stretch, up-and-coming commercial
-    & housing permit growth, commercial/mixed-use rezonings, and dining/fitness amenities.
+  - Applied business-siting use case on top of Austin's incoming permit stream:
+    identifies locations combining high nearby corridor traffic (TxDOT AADT), an
+    off-highway buffer so drivers can pull off and stretch, up-and-coming commercial
+    & housing permit growth, commercial/mixed-use rezonings, and dining/fitness
+    amenities, while deducting points where EV charger permits already exist so new
+    superchargers prioritize underserved areas.
 */
 
 WITH max_permit_date AS (
@@ -29,6 +32,7 @@ recent_permits AS (
         p.total_job_valuation,
         p.total_new_add_sqft,
         p.housing_units,
+        p.description,
         ROUND(p.latitude, 2) AS grid_latitude,
         ROUND(p.longitude, 2) AS grid_longitude,
         m.max_issue_date
@@ -54,6 +58,12 @@ grid_permits AS (
         COUNTIF(
             permit_class IN ('C-1001 Commercial Finish Out', 'Sign Permit', 'C-1000 Commercial Remodel')
         ) AS commercial_finish_out_and_sign_permits_24m,
+        COUNTIF(
+            REGEXP_CONTAINS(
+                LOWER(COALESCE(description, '')),
+                r'\b(?:ev\s+charg(?:er|ers|ing)|electric\s+vehicle\s+(?:\(ev\)\s+)?charg(?:er|ers|ing)|supercharger|dc\s+fast\s+charg(?:er|ing)|evse|level\s*[23]\s+(?:ev\s+)?charg(?:er|ing))\b'
+            )
+        ) AS ev_charger_permits_24m,
         SUM(COALESCE(housing_units, 0)) AS new_housing_units_24m,
         ROUND(
             SUM(CASE WHEN permit_class_mapped = 'Commercial' THEN COALESCE(total_job_valuation, 0.0) ELSE 0.0 END),
@@ -161,6 +171,8 @@ joined_metrics AS (
         g.permits_90d,
         g.commercial_permits_24m,
         g.commercial_finish_out_and_sign_permits_24m,
+        g.ev_charger_permits_24m,
+        LEAST(CAST(g.ev_charger_permits_24m AS FLOAT64) * 2.0, 10.0) AS ev_charger_saturation_penalty,
         g.new_housing_units_24m,
         g.commercial_valuation_24m,
         g.total_new_add_sqft_24m,
@@ -202,22 +214,26 @@ joined_metrics AS (
 scored AS (
     SELECT
         *,
-        ROUND(
-            (30.0 * PERCENT_RANK() OVER (ORDER BY max_aadt_within_2km))
-            + (
-                CASE
-                    WHEN is_off_highway_stretch_sweet_spot THEN 20.0
-                    WHEN max_aadt_within_2km >= 25000
-                     AND distance_to_major_corridor_meters BETWEEN 100 AND 2500 THEN 10.0
-                    ELSE 0.0
-                END
+        GREATEST(
+            0.0,
+            ROUND(
+                (30.0 * PERCENT_RANK() OVER (ORDER BY max_aadt_within_2km))
+                + (
+                    CASE
+                        WHEN is_off_highway_stretch_sweet_spot THEN 20.0
+                        WHEN max_aadt_within_2km >= 25000
+                         AND distance_to_major_corridor_meters BETWEEN 100 AND 2500 THEN 10.0
+                        ELSE 0.0
+                    END
+                )
+                + (25.0 * PERCENT_RANK() OVER (
+                    ORDER BY (commercial_permits_24m * 2 + new_housing_units_24m + LOG10(GREATEST(commercial_valuation_24m, 1.0)))
+                ))
+                + (15.0 * PERCENT_RANK() OVER (ORDER BY commercial_mixed_use_rezonings_within_1500m))
+                + (10.0 * PERCENT_RANK() OVER (ORDER BY zip_stretch_and_dine_amenities_est))
+                - ev_charger_saturation_penalty,
+                1
             )
-            + (25.0 * PERCENT_RANK() OVER (
-                ORDER BY (commercial_permits_24m * 2 + new_housing_units_24m + LOG10(GREATEST(commercial_valuation_24m, 1.0)))
-            ))
-            + (15.0 * PERCENT_RANK() OVER (ORDER BY commercial_mixed_use_rezonings_within_1500m))
-            + (10.0 * PERCENT_RANK() OVER (ORDER BY zip_stretch_and_dine_amenities_est)),
-            1
         ) AS ev_park_opportunity_score
     FROM joined_metrics
 )
