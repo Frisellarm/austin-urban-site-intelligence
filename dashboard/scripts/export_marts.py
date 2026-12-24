@@ -21,6 +21,7 @@ import argparse
 import datetime as dt
 import json
 import os
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -335,6 +336,8 @@ ORDER BY ac.total_change_events DESC, ac.changes_last_14d DESC
 def json_default(obj: Any) -> Any:
     if isinstance(obj, (dt.date, dt.datetime)):
         return obj.isoformat()
+    if isinstance(obj, Decimal):
+        return int(obj) if obj == obj.to_integral_value() else float(obj)
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 
