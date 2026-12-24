@@ -148,6 +148,8 @@ export interface PermitLocationRow {
   mechanical_plumbing_count: number;
   distinct_descriptions_count: number;
   consolidated_descriptions: string | null;
+  cleaned_descriptions?: string[];
+  consolidated_tags?: string[];
   latest_issue_date: string | null;
 }
 

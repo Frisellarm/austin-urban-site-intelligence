@@ -31,6 +31,11 @@ from dotenv import find_dotenv, load_dotenv
 from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
+try:
+    from dashboard.scripts.description_cleaner import enrich_permit_location_row
+except ImportError:
+    from description_cleaner import enrich_permit_location_row
+
 DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parents[2] / "dbt_duckdb" / "local_warehouse.duckdb"
 
 TIGERWEB_ZCTA_URL = (
@@ -513,6 +518,8 @@ def main() -> None:
                     else:
                         print(f"Table for {opt_name} not materialized in BigQuery yet; emitting empty array.")
                         rows = []
+            if opt_name == "permit_location_summary":
+                rows = [enrich_permit_location_row(r) for r in rows]
             out_path.write_text(json.dumps(rows, default=json_default), encoding="utf-8")
             metadata["counts"][opt_name] = len(rows)
             for r in rows:
