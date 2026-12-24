@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Badge,
   BarList,
@@ -18,7 +18,7 @@ import {
   TextInput,
   Title,
 } from "@tremor/react";
-import { Layers, RotateCcw, Search } from "lucide-react";
+import { Filter, Layers, RotateCcw, Search, X } from "lucide-react";
 import type { GeoJsonObject } from "geojson";
 import { AustinMap, MapMarkerPoint } from "./AustinMap";
 import { InfoTooltip } from "./InfoTooltip";
@@ -41,6 +41,24 @@ function fmtUsd(value: number | null | undefined): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
+function getCleanDescriptions(row: PermitLocationRow): string[] {
+  if (Array.isArray(row.cleaned_descriptions) && row.cleaned_descriptions.length > 0) {
+    return row.cleaned_descriptions;
+  }
+  if (!row.consolidated_descriptions) return [];
+  return row.consolidated_descriptions
+    .split(" | ")
+    .map((s) => s.replace(/^\s*e-?plan\s*:\s*(?:residential\s+)?(?:expedited\s+)?(?:review\s*)?[-–:]?\s*/i, "").trim())
+    .filter(Boolean);
+}
+
+function getRowTags(row: PermitLocationRow): string[] {
+  if (Array.isArray(row.consolidated_tags) && row.consolidated_tags.length > 0) {
+    return row.consolidated_tags;
+  }
+  return row.work_class && row.work_class !== "Unspecified" ? [row.work_class] : [];
+}
+
 interface ConsolidatedZipRow {
   zip: string;
   districtsLabel: string;
@@ -54,7 +72,9 @@ interface ConsolidatedZipRow {
   valuation24m: number;
   housingUnits24m: number;
   distinctDescriptionsCount: number;
-  consolidatedDescriptions: string[];
+  tagCounts: Array<{ tag: string; permits: number }>;
+  cleanedDescriptions: string[];
+  sliceRows: PermitLocationRow[];
   evSolarCount: number;
   remodelCount: number;
   newBuildCount: number;
@@ -68,7 +88,6 @@ interface ConsolidatedZipRow {
   housingChanges: number;
   netValuationDelta: number;
   topStatusTransitions: string[];
-  consolidatedChangeSnippets: string[];
 }
 
 export function PermitLocationTab({
@@ -84,6 +103,20 @@ export function PermitLocationTab({
   const [selectedWorkClass, setSelectedWorkClass] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [mapMode, setMapMode] = useState<"volume" | "changes">("volume");
+
+  const [drillZipModal, setDrillZipModal] = useState<string | null>(null);
+  const [drillSliceModal, setDrillSliceModal] = useState<PermitLocationRow | null>(null);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDrillZipModal(null);
+        setDrillSliceModal(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const filterOptions = useMemo(() => {
     const zips = new Set<string>();
@@ -118,7 +151,9 @@ export function PermitLocationTab({
       if (selectedPermitType !== "ALL" && r.permit_type !== selectedPermitType) return false;
       if (selectedWorkClass !== "ALL" && r.work_class !== selectedWorkClass) return false;
       if (q) {
-        const hay = `${r.original_zip} ${r.council_district_label} ${r.permit_type} ${r.permit_type_desc ?? ""} ${r.work_class} ${r.consolidated_descriptions ?? ""}`.toLowerCase();
+        const cleanDescs = getCleanDescriptions(r).join(" ");
+        const tags = getRowTags(r).join(" ");
+        const hay = `${r.original_zip} ${r.council_district_label} ${r.permit_type} ${r.permit_type_desc ?? ""} ${r.work_class} ${tags} ${cleanDescs}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -132,7 +167,7 @@ export function PermitLocationTab({
       if (selectedDistrict !== "ALL" && c.council_district_label !== selectedDistrict) return false;
       if (selectedClass !== "ALL" && c.permit_class_mapped !== selectedClass) return false;
       if (q) {
-        const hay = `${c.original_zip} ${c.council_district_label} ${c.permit_class_mapped} ${c.top_status_transitions ?? ""} ${c.consolidated_change_summary ?? ""}`.toLowerCase();
+        const hay = `${c.original_zip} ${c.council_district_label} ${c.permit_class_mapped} ${c.top_status_transitions ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -156,7 +191,9 @@ export function PermitLocationTab({
         valuation24m: number;
         housingUnits24m: number;
         distinctDescriptionsCount: number;
+        tagWeights: Map<string, number>;
         descCandidates: Array<{ text: string; val: number }>;
+        sliceRows: PermitLocationRow[];
         evSolarCount: number;
         remodelCount: number;
         newBuildCount: number;
@@ -170,7 +207,6 @@ export function PermitLocationTab({
         housingChanges: number;
         netValuationDelta: number;
         transitionSet: Set<string>;
-        changeSnippetSet: Set<string>;
       }
     >();
 
@@ -191,7 +227,9 @@ export function PermitLocationTab({
           valuation24m: 0,
           housingUnits24m: 0,
           distinctDescriptionsCount: 0,
+          tagWeights: new Map<string, number>(),
           descCandidates: [],
+          sliceRows: [],
           evSolarCount: 0,
           remodelCount: 0,
           newBuildCount: 0,
@@ -205,7 +243,6 @@ export function PermitLocationTab({
           housingChanges: 0,
           netValuationDelta: 0,
           transitionSet: new Set<string>(),
-          changeSnippetSet: new Set<string>(),
         };
         map.set(zip, entry);
       }
@@ -214,6 +251,7 @@ export function PermitLocationTab({
 
     for (const r of filteredLocationRows) {
       const entry = getOrCreate(r.original_zip);
+      entry.sliceRows.push(r);
       if (r.council_district_label) entry.districtSet.add(r.council_district_label);
       if (r.centroid_latitude != null && r.centroid_longitude != null && r.permits_24m > 0) {
         entry.latSum += r.centroid_latitude * r.permits_24m;
@@ -233,13 +271,12 @@ export function PermitLocationTab({
       entry.newBuildCount += r.new_build_addition_count ?? 0;
       entry.mechPlumbCount += r.mechanical_plumbing_count ?? 0;
 
-      if (r.consolidated_descriptions) {
-        for (const snippet of r.consolidated_descriptions.split(" | ")) {
-          const clean = snippet.trim();
-          if (clean) {
-            entry.descCandidates.push({ text: clean, val: r.total_job_valuation_24m ?? 0 });
-          }
-        }
+      for (const tag of getRowTags(r)) {
+        entry.tagWeights.set(tag, (entry.tagWeights.get(tag) ?? 0) + r.permits_24m);
+      }
+
+      for (const snippet of getCleanDescriptions(r)) {
+        entry.descCandidates.push({ text: snippet, val: r.total_job_valuation_24m ?? 0 });
       }
     }
 
@@ -262,24 +299,24 @@ export function PermitLocationTab({
           if (clean) entry.transitionSet.add(clean);
         }
       }
-      if (c.consolidated_change_summary) {
-        for (const diff of c.consolidated_change_summary.split(" || ")) {
-          const clean = diff.trim();
-          if (clean) entry.changeSnippetSet.add(clean);
-        }
-      }
     }
 
     const result: ConsolidatedZipRow[] = Array.from(map.values()).map((entry) => {
       const seenDescs = new Set<string>();
-      const topDescs: string[] = [];
+      const cleanedDescriptions: string[] = [];
       for (const item of entry.descCandidates.sort((a, b) => b.val - a.val)) {
-        if (!seenDescs.has(item.text)) {
-          seenDescs.add(item.text);
-          topDescs.push(item.text);
-          if (topDescs.length >= 3) break;
+        const key = item.text.toLowerCase();
+        if (!seenDescs.has(key)) {
+          seenDescs.add(key);
+          cleanedDescriptions.push(item.text);
+          if (cleanedDescriptions.length >= 12) break;
         }
       }
+
+      const tagCounts = Array.from(entry.tagWeights.entries())
+        .map(([tag, permits]) => ({ tag, permits }))
+        .sort((a, b) => b.permits - a.permits);
+
       return {
         zip: entry.zip,
         districtsLabel: Array.from(entry.districtSet)
@@ -295,7 +332,9 @@ export function PermitLocationTab({
         valuation24m: entry.valuation24m,
         housingUnits24m: entry.housingUnits24m,
         distinctDescriptionsCount: entry.distinctDescriptionsCount,
-        consolidatedDescriptions: topDescs,
+        tagCounts,
+        cleanedDescriptions,
+        sliceRows: entry.sliceRows.sort((a, b) => b.permits_24m - a.permits_24m),
         evSolarCount: entry.evSolarCount,
         remodelCount: entry.remodelCount,
         newBuildCount: entry.newBuildCount,
@@ -308,8 +347,7 @@ export function PermitLocationTab({
         expirationChanges: entry.expirationChanges,
         housingChanges: entry.housingChanges,
         netValuationDelta: entry.netValuationDelta,
-        topStatusTransitions: Array.from(entry.transitionSet).slice(0, 3),
-        consolidatedChangeSnippets: Array.from(entry.changeSnippetSet).slice(0, 3),
+        topStatusTransitions: Array.from(entry.transitionSet).slice(0, 4),
       };
     });
 
@@ -329,14 +367,11 @@ export function PermitLocationTab({
     let changeEvents = 0;
     let uniqueChanged = 0;
     let changes14d = 0;
-    let evSolar = 0;
-    let remodel = 0;
-    let newBuild = 0;
-    let mechPlumb = 0;
     let statusChanges = 0;
     let valuationChanges = 0;
     let expirationChanges = 0;
     let housingChanges = 0;
+    const globalTagWeights = new Map<string, number>();
 
     for (const z of consolidatedByZip) {
       permits24m += z.permits24m;
@@ -347,15 +382,19 @@ export function PermitLocationTab({
       changeEvents += z.changeEvents;
       uniqueChanged += z.uniquePermitsChanged;
       changes14d += z.changes14d;
-      evSolar += z.evSolarCount;
-      remodel += z.remodelCount;
-      newBuild += z.newBuildCount;
-      mechPlumb += z.mechPlumbCount;
       statusChanges += z.statusChanges;
       valuationChanges += z.valuationChanges;
       expirationChanges += z.expirationChanges;
       housingChanges += z.housingChanges;
+      for (const tc of z.tagCounts) {
+        globalTagWeights.set(tc.tag, (globalTagWeights.get(tc.tag) ?? 0) + tc.permits);
+      }
     }
+
+    const topScopeTags = Array.from(globalTagWeights.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 7);
 
     return {
       permits24m,
@@ -366,12 +405,7 @@ export function PermitLocationTab({
       changeEvents,
       uniqueChanged,
       changes14d,
-      scopeThemes: [
-        { name: "Remodel / Finish-Out", value: remodel },
-        { name: "New Build / Addition / ADU", value: newBuild },
-        { name: "Mechanical / Plumbing / HVAC", value: mechPlumb },
-        { name: "EV / Solar / Service Upgrade", value: evSolar },
-      ].filter((d) => d.value > 0),
+      topScopeTags,
       changeBreakdown: [
         { name: "Status Transitions (status_current)", value: statusChanges },
         { name: "Expiration Extensions (expires_date)", value: expirationChanges },
@@ -382,6 +416,10 @@ export function PermitLocationTab({
   }, [consolidatedByZip]);
 
   const zipLookup = useMemo(() => new Map(consolidatedByZip.map((z) => [z.zip, z])), [consolidatedByZip]);
+  const activeModalZipRow = useMemo(
+    () => (drillZipModal ? zipLookup.get(drillZipModal) ?? null : null),
+    [drillZipModal, zipLookup]
+  );
 
   const mapPoints: MapMarkerPoint[] = useMemo(() => {
     return consolidatedByZip
@@ -410,10 +448,9 @@ export function PermitLocationTab({
           details: [
             `Active: ${z.activePermits.toLocaleString()} • 90d: ${z.permits90d.toLocaleString()}`,
             `Valuation (24m): ${fmtUsd(z.valuation24m)}`,
-            z.topStatusTransitions.length > 0 ? `Transitions: ${z.topStatusTransitions[0]}` : "No status transitions logged",
-            z.consolidatedDescriptions.length > 0
-              ? `Top Scope: ${z.consolidatedDescriptions[0].slice(0, 90)}`
-              : "No consolidated scope text",
+            z.tagCounts.length > 0
+              ? `Top Scopes: ${z.tagCounts.slice(0, 2).map((t) => t.tag).join(", ")}`
+              : "No scope tags",
           ],
         };
       });
@@ -492,7 +529,7 @@ export function PermitLocationTab({
               <Text className="text-xs font-medium text-slate-600 mb-1">
                 <InfoTooltip
                   label="ZIP Code"
-                  description="Filter permit counts, consolidated descriptions, and change summaries to a single 5-digit Austin ZIP."
+                  description="Filter permit counts, consolidated scope tags, and change flags to a single 5-digit Austin ZIP."
                 />
               </Text>
               <Select value={selectedZip} onValueChange={setSelectedZip}>
@@ -576,13 +613,13 @@ export function PermitLocationTab({
             <div className="w-60">
               <Text className="text-xs font-medium text-slate-600 mb-1">
                 <InfoTooltip
-                  label="Search Scope / Changes"
-                  description="Searches ZIP codes, work descriptions, status transitions, and consolidated diff summaries."
+                  label="Search Scope / Tags"
+                  description="Searches ZIP codes, consolidated scope tags (e.g. Interior Remodel, New Duplex), and cleaned permit descriptions."
                 />
               </Text>
               <TextInput
                 icon={Search}
-                placeholder="Search EV, remodel, Active -> Final..."
+                placeholder="Search Interior Remodel, 78702..."
                 value={searchQuery}
                 onValueChange={setSearchQuery}
               />
@@ -654,7 +691,7 @@ export function PermitLocationTab({
         </Card>
       </Grid>
 
-      {/* Map + Consolidated Theme & Change Frequency Breakdown */}
+      {/* Map + Consolidated Tags & Change Frequency Breakdown */}
       <Grid numItems={1} numItemsLg={12} className="gap-6">
         <Card className="lg:col-span-7">
           <Flex justifyContent="between" alignItems="center" className="mb-3 flex-wrap gap-2">
@@ -662,7 +699,7 @@ export function PermitLocationTab({
               <Title>
                 <InfoTooltip
                   label="Austin Permit & Change Map by ZIP"
-                  description="Click any ZIP boundary polygon or centroid marker to filter the consolidated summary and slice tables below."
+                  description="Click any ZIP boundary polygon or centroid marker to filter the consolidated summary and detail tables below."
                 />
               </Title>
               <Text>
@@ -709,22 +746,22 @@ export function PermitLocationTab({
           <Card>
             <Title>
               <InfoTooltip
-                label="Consolidated Work Scope Themes"
-                description="Frequency counts extracted from raw permit free-text `description` fields across the filtered location slices."
+                label="Consolidated Work Scope Tags"
+                description="Python-cleaned and chunked scope categories extracted after stripping review prefixes like `ePlan: Expedited Review -`, weighted by permit count."
               />
             </Title>
-            <Text className="mb-3">Keyword frequency rolled up from permit scope descriptions.</Text>
-            {kpis.scopeThemes.length === 0 ? (
-              <Text className="text-slate-500 py-4">No scope keyword matches in current filter.</Text>
+            <Text className="mb-3">Top consolidated tags weighted by 24m permit volume.</Text>
+            {kpis.topScopeTags.length === 0 ? (
+              <Text className="text-slate-500 py-4">No consolidated scope tags in current filter.</Text>
             ) : (
-              <BarList data={kpis.scopeThemes} color="emerald" />
+              <BarList data={kpis.topScopeTags} color="emerald" />
             )}
           </Card>
 
           <Card>
             <Title>
               <InfoTooltip
-                label="Consolidated Change Type Frequency"
+                label="Consolidated Change Flags"
                 description="Frequency breakdown of which tracked permit fields changed across snapshot updates for the selected ZIP or District."
               />
             </Title>
@@ -746,12 +783,12 @@ export function PermitLocationTab({
           <div>
             <Title>
               <InfoTooltip
-                label="ZIP Summary: Consolidated Descriptions & Change Frequencies"
-                description="Pre-aggregated per-ZIP rollup combining permit counts, consolidated high-value work scope descriptions, change event frequencies, and rolled-up diff summaries."
+                label="ZIP Summary: Change Flags & Consolidated Scope Tags"
+                description="Click any ZIP row to open the drill-in modal with full cleaned permit descriptions and slice breakdown, or click the filter icon to cross-filter the dashboard."
               />
             </Title>
             <Text>
-              Click any ZIP row to filter. Showing {consolidatedByZip.length} ZIP code(s).
+              Showing {consolidatedByZip.length} ZIP code(s). Click any row to drill in.
             </Text>
           </div>
           {selectedZip !== "ALL" && <Badge color="emerald">Filtered ZIP: {selectedZip}</Badge>}
@@ -776,14 +813,14 @@ export function PermitLocationTab({
                 </TableHeaderCell>
                 <TableHeaderCell>
                   <InfoTooltip
-                    label="Consolidated Change Summary"
-                    description="Rolled-up status transitions with frequency counts (e.g., Active -> Final (14x)) and recent permit diff highlights."
+                    label="Change Flags"
+                    description="Status transitions and modified-field flags recorded across permit snapshot versions in this ZIP."
                   />
                 </TableHeaderCell>
                 <TableHeaderCell>
                   <InfoTooltip
-                    label="Consolidated Work Descriptions"
-                    description="Top distinct highest-valuation permit `description` highlights rolled up across this ZIP code."
+                    label="Consolidated Scope Tags"
+                    description="Cleaned & chunked work tags extracted from permit descriptions (boilerplate stripped). Click any row to inspect full cleaned text."
                   />
                 </TableHeaderCell>
               </TableRow>
@@ -794,11 +831,26 @@ export function PermitLocationTab({
                 return (
                   <TableRow
                     key={z.zip}
-                    onClick={() => setSelectedZip((cur) => (cur === z.zip ? "ALL" : z.zip))}
+                    onClick={() => setDrillZipModal(z.zip)}
                     className={`cursor-pointer ${isSel ? "bg-emerald-50" : "hover:bg-slate-50"}`}
                   >
                     <TableCell className="align-top whitespace-nowrap">
-                      <div className="font-semibold text-slate-900">ZIP {z.zip}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-900">ZIP {z.zip}</span>
+                        <button
+                          type="button"
+                          title={`Filter dashboard to ZIP ${z.zip}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedZip((cur) => (cur === z.zip ? "ALL" : z.zip));
+                          }}
+                          className={`p-1 rounded hover:bg-slate-200 ${
+                            isSel ? "text-emerald-700 bg-emerald-100" : "text-slate-400"
+                          }`}
+                        >
+                          <Filter className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                       <div className="text-xs text-slate-500 whitespace-normal max-w-[140px]">
                         {z.districtsLabel || "Austin"}
                       </div>
@@ -822,36 +874,50 @@ export function PermitLocationTab({
                         <Text className="text-xs text-slate-400">0 changes</Text>
                       )}
                     </TableCell>
-                    <TableCell className="align-top text-xs whitespace-normal min-w-[260px] max-w-sm">
-                      {z.topStatusTransitions.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-1">
+                    <TableCell className="align-top whitespace-normal min-w-[220px] max-w-sm">
+                      {z.changeEvents > 0 ? (
+                        <div className="flex flex-wrap gap-1">
                           {z.topStatusTransitions.map((tr) => (
                             <Badge key={tr} color="sky">
                               {tr}
                             </Badge>
                           ))}
-                        </div>
-                      )}
-                      {z.consolidatedChangeSnippets.length > 0 ? (
-                        <div className="font-mono text-[11px] text-slate-700 leading-relaxed">
-                          {z.consolidatedChangeSnippets.join(" | ")}
+                          {z.statusChanges > 0 && (
+                            <Badge color="slate">Status ({z.statusChanges})</Badge>
+                          )}
+                          {z.valuationChanges > 0 && (
+                            <Badge color="emerald">Valuation ({z.valuationChanges})</Badge>
+                          )}
+                          {z.expirationChanges > 0 && (
+                            <Badge color="amber">Expiration ({z.expirationChanges})</Badge>
+                          )}
+                          {z.housingChanges > 0 && (
+                            <Badge color="indigo">Housing Units ({z.housingChanges})</Badge>
+                          )}
                         </div>
                       ) : (
-                        <span className="text-slate-400">Baseline tracked (no post-baseline diffs yet)</span>
+                        <span className="text-xs text-slate-400">No change flags</span>
                       )}
                     </TableCell>
-                    <TableCell className="align-top text-xs whitespace-normal min-w-[280px] max-w-md">
-                      {z.consolidatedDescriptions.length > 0 ? (
+                    <TableCell className="align-top whitespace-normal min-w-[240px] max-w-md">
+                      {z.tagCounts.length > 0 ? (
                         <div className="space-y-1">
-                          <div className="text-slate-700 leading-relaxed">
-                            {z.consolidatedDescriptions.join(" • ")}
+                          <div className="flex flex-wrap gap-1">
+                            {z.tagCounts.slice(0, 4).map(({ tag }) => (
+                              <Badge key={tag} color="emerald">
+                                {tag}
+                              </Badge>
+                            ))}
+                            {z.tagCounts.length > 4 && (
+                              <Badge color="slate">+{z.tagCounts.length - 4} more</Badge>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-400">
-                            Consolidated from {z.distinctDescriptionsCount.toLocaleString()} unique permit descriptions
+                            {z.distinctDescriptionsCount.toLocaleString()} unique descriptions • Click row to drill in
                           </div>
                         </div>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-xs text-slate-400">—</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -869,12 +935,12 @@ export function PermitLocationTab({
             <Title className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-emerald-600" />
               <InfoTooltip
-                label="Permit Breakdown by Location, Type & Work Class"
-                description="Detail table showing exact frequency counts, median approval latency, and top consolidated scope descriptions per ZIP, district, permit type, and work class."
+                label="Permit Detail Breakdown by Location, Type & Work Class"
+                description="Granular drilldown showing cleaned permit descriptions (review prefixes stripped), consolidated tags, latency, and counts. Click any row for a full modal view."
               />
             </Title>
             <Text>
-              Showing top {Math.min(100, filteredLocationRows.length)} of {filteredLocationRows.length.toLocaleString()} slices.
+              Showing top {Math.min(100, filteredLocationRows.length)} of {filteredLocationRows.length.toLocaleString()} slices. Click any row for full cleaned details.
             </Text>
           </div>
         </Flex>
@@ -896,43 +962,342 @@ export function PermitLocationTab({
                   />
                 </TableHeaderCell>
                 <TableHeaderCell>Valuation (24m)</TableHeaderCell>
-                <TableHeaderCell>Consolidated Scope Descriptions</TableHeaderCell>
+                <TableHeaderCell>Scope Tags &amp; Cleaned Descriptions</TableHeaderCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {filteredLocationRows.slice(0, 100).map((r) => (
-                <TableRow key={r.location_slice_id} className="hover:bg-slate-50">
-                  <TableCell className="font-semibold whitespace-nowrap">{r.original_zip}</TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">{r.council_district_label}</TableCell>
-                  <TableCell>
-                    <Badge color={r.permit_class_mapped === "Commercial" ? "emerald" : "sky"}>
-                      {r.permit_class_mapped}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    <span className="font-mono font-semibold">{r.permit_type}</span>
-                    {r.permit_type_desc && r.permit_type_desc !== r.permit_type ? (
-                      <span className="text-slate-500 block max-w-[140px] truncate">{r.permit_type_desc}</span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">{r.work_class}</TableCell>
-                  <TableCell className="font-semibold">{r.permits_24m.toLocaleString()}</TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {r.active_permits.toLocaleString()} / {r.final_permits.toLocaleString()}
-                  </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {r.median_approval_latency_days != null ? `${r.median_approval_latency_days} d` : "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{fmtUsd(r.total_job_valuation_24m)}</TableCell>
-                  <TableCell className="text-xs text-slate-700 whitespace-normal min-w-[260px] max-w-md">
-                    {r.consolidated_descriptions || "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {filteredLocationRows.slice(0, 100).map((r) => {
+                const cleanDescs = getCleanDescriptions(r);
+                const tags = getRowTags(r);
+                return (
+                  <TableRow
+                    key={r.location_slice_id}
+                    onClick={() => setDrillSliceModal(r)}
+                    className="cursor-pointer hover:bg-slate-50"
+                  >
+                    <TableCell className="font-semibold whitespace-nowrap">{r.original_zip}</TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">{r.council_district_label}</TableCell>
+                    <TableCell>
+                      <Badge color={r.permit_class_mapped === "Commercial" ? "emerald" : "sky"}>
+                        {r.permit_class_mapped}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      <span className="font-mono font-semibold">{r.permit_type}</span>
+                      {r.permit_type_desc && r.permit_type_desc !== r.permit_type ? (
+                        <span className="text-slate-500 block max-w-[140px] truncate">{r.permit_type_desc}</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">{r.work_class}</TableCell>
+                    <TableCell className="font-semibold">{r.permits_24m.toLocaleString()}</TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      {r.active_permits.toLocaleString()} / {r.final_permits.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      {r.median_approval_latency_days != null ? `${r.median_approval_latency_days} d` : "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{fmtUsd(r.total_job_valuation_24m)}</TableCell>
+                    <TableCell className="text-xs text-slate-700 whitespace-normal min-w-[260px] max-w-md">
+                      {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-1">
+                          {tags.slice(0, 3).map((tag) => (
+                            <Badge key={tag} color="slate">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                      <div>{cleanDescs.join(" • ") || "—"}</div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
       </Card>
+
+      {/* ZIP Drill-In Modal */}
+      {activeModalZipRow && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDrillZipModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-xl bg-white p-6 shadow-2xl space-y-5"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Title className="text-xl font-bold text-slate-900">
+                    ZIP {activeModalZipRow.zip} Drill-In
+                  </Title>
+                  <Badge color="emerald">{activeModalZipRow.permits24m.toLocaleString()} permits (24m)</Badge>
+                  {activeModalZipRow.changeEvents > 0 && (
+                    <Badge color="amber">{activeModalZipRow.changeEvents.toLocaleString()} change events</Badge>
+                  )}
+                </div>
+                <Text className="mt-1 text-slate-500">
+                  {activeModalZipRow.districtsLabel || "Austin Metro"} • {activeModalZipRow.distinctDescriptionsCount.toLocaleString()} unique permit descriptions consolidated
+                </Text>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedZip((cur) => (cur === activeModalZipRow.zip ? "ALL" : activeModalZipRow.zip));
+                    setDrillZipModal(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                  {selectedZip === activeModalZipRow.zip ? "Clear ZIP Filter" : `Filter Page to ${activeModalZipRow.zip}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrillZipModal(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Close drill-in modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <Grid numItems={2} numItemsSm={4} className="gap-3">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Permits (24m / 90d)</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {activeModalZipRow.permits24m.toLocaleString()} / {activeModalZipRow.permits90d.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Active / Final</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {activeModalZipRow.activePermits.toLocaleString()} / {activeModalZipRow.finalPermits.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Valuation (24m)</Text>
+                <div className="text-lg font-bold text-slate-900">{fmtUsd(activeModalZipRow.valuation24m)}</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Housing Units (24m)</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {activeModalZipRow.housingUnits24m.toLocaleString()}
+                </div>
+              </div>
+            </Grid>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">Consolidated Work Scope Tags</Title>
+              <div className="flex flex-wrap gap-1.5">
+                {activeModalZipRow.tagCounts.map(({ tag, permits }) => (
+                  <Badge key={tag} color="emerald">
+                    {tag} ({permits.toLocaleString()})
+                  </Badge>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">Change Flags</Title>
+              {activeModalZipRow.changeEvents > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {activeModalZipRow.topStatusTransitions.map((tr) => (
+                    <Badge key={tr} color="sky">
+                      {tr}
+                    </Badge>
+                  ))}
+                  {activeModalZipRow.statusChanges > 0 && (
+                    <Badge color="slate">Status Flags: {activeModalZipRow.statusChanges}</Badge>
+                  )}
+                  {activeModalZipRow.valuationChanges > 0 && (
+                    <Badge color="emerald">Valuation Flags: {activeModalZipRow.valuationChanges}</Badge>
+                  )}
+                  {activeModalZipRow.expirationChanges > 0 && (
+                    <Badge color="amber">Expiration Flags: {activeModalZipRow.expirationChanges}</Badge>
+                  )}
+                  {activeModalZipRow.housingChanges > 0 && (
+                    <Badge color="indigo">Housing Flags: {activeModalZipRow.housingChanges}</Badge>
+                  )}
+                </div>
+              ) : (
+                <Text className="text-xs text-slate-500">No post-baseline change flags recorded.</Text>
+              )}
+            </div>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">
+                Cleaned Permit Descriptions (Boilerplate Stripped)
+              </Title>
+              {activeModalZipRow.cleanedDescriptions.length > 0 ? (
+                <ul className="space-y-1.5 text-xs text-slate-700 list-disc pl-5">
+                  {activeModalZipRow.cleanedDescriptions.map((desc) => (
+                    <li key={desc}>{desc}</li>
+                  ))}
+                </ul>
+              ) : (
+                <Text className="text-xs text-slate-500">No descriptions available.</Text>
+              )}
+            </div>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">
+                Top Category Slices in ZIP {activeModalZipRow.zip}
+              </Title>
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>Class</TableHeaderCell>
+                      <TableHeaderCell>Type</TableHeaderCell>
+                      <TableHeaderCell>Work Class</TableHeaderCell>
+                      <TableHeaderCell>Permits</TableHeaderCell>
+                      <TableHeaderCell>Valuation</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {activeModalZipRow.sliceRows.slice(0, 8).map((sl) => (
+                      <TableRow
+                        key={sl.location_slice_id}
+                        onClick={() => {
+                          setDrillZipModal(null);
+                          setDrillSliceModal(sl);
+                        }}
+                        className="cursor-pointer hover:bg-slate-50"
+                      >
+                        <TableCell className="text-xs">{sl.permit_class_mapped}</TableCell>
+                        <TableCell className="text-xs font-mono">{sl.permit_type}</TableCell>
+                        <TableCell className="text-xs">{sl.work_class}</TableCell>
+                        <TableCell className="text-xs font-semibold">{sl.permits_24m.toLocaleString()}</TableCell>
+                        <TableCell className="text-xs">{fmtUsd(sl.total_job_valuation_24m)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slice Drill-In Modal */}
+      {drillSliceModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDrillSliceModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl bg-white p-6 shadow-2xl space-y-5"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Title className="text-xl font-bold text-slate-900">
+                    ZIP {drillSliceModal.original_zip} • {drillSliceModal.permit_type} ({drillSliceModal.work_class})
+                  </Title>
+                  <Badge color={drillSliceModal.permit_class_mapped === "Commercial" ? "emerald" : "sky"}>
+                    {drillSliceModal.permit_class_mapped}
+                  </Badge>
+                </div>
+                <Text className="mt-1 text-slate-500">
+                  {drillSliceModal.council_district_label} • {drillSliceModal.permit_type_desc || drillSliceModal.permit_type}
+                </Text>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrillSliceModal(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close slice modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <Grid numItems={2} numItemsSm={4} className="gap-3">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Permits (24m / 90d)</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {drillSliceModal.permits_24m.toLocaleString()} / {drillSliceModal.permits_90d.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Active / Final</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {drillSliceModal.active_permits.toLocaleString()} / {drillSliceModal.final_permits.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Median Latency</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {drillSliceModal.median_approval_latency_days != null
+                    ? `${drillSliceModal.median_approval_latency_days} d`
+                    : "—"}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <Text className="text-xs text-slate-500">Valuation (24m)</Text>
+                <div className="text-lg font-bold text-slate-900">
+                  {fmtUsd(drillSliceModal.total_job_valuation_24m)}
+                </div>
+              </div>
+            </Grid>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">Consolidated Scope Tags</Title>
+              <div className="flex flex-wrap gap-1.5">
+                {getRowTags(drillSliceModal).map((tag) => (
+                  <Badge key={tag} color="emerald">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <Title className="text-sm font-semibold text-slate-800 mb-2">
+                Cleaned Work Descriptions ({drillSliceModal.distinct_descriptions_count.toLocaleString()} unique in slice)
+              </Title>
+              {getCleanDescriptions(drillSliceModal).length > 0 ? (
+                <ul className="space-y-1.5 text-xs text-slate-700 list-disc pl-5">
+                  {getCleanDescriptions(drillSliceModal).map((desc) => (
+                    <li key={desc}>{desc}</li>
+                  ))}
+                </ul>
+              ) : (
+                <Text className="text-xs text-slate-500">No cleaned work descriptions available.</Text>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedZip(drillSliceModal.original_zip);
+                  setDrillSliceModal(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              >
+                <Filter className="w-3.5 h-3.5" /> Filter Page to ZIP {drillSliceModal.original_zip}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrillSliceModal(null)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
