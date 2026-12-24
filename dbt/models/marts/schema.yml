@@ -139,6 +139,14 @@ models:
           - not_null
       - name: commercial_finish_out_and_sign_permits_24m
         description: Commercial finish-out, remodel, and sign permits issued over the trailing 24 months.
+      - name: ev_charger_permits_24m
+        description: Issued permits in the grid cell over the trailing 24 months whose description references existing EV charging stations, superchargers, or EVSE installations.
+        data_tests:
+          - not_null
+      - name: ev_charger_saturation_penalty
+        description: Point deduction applied to ev_park_opportunity_score (2.0 points per existing EV charger permit, capped at 10.0 points) to avoid duplicating existing charger locations.
+        data_tests:
+          - not_null
       - name: new_housing_units_24m
         description: Permitted residential housing units added in the grid cell over the trailing 24 months.
       - name: commercial_valuation_24m
@@ -186,7 +194,7 @@ models:
       - name: zip_stretch_and_dine_amenities_est
         description: Combined restaurants/cafes, grocery/convenience, and fitness/recreation establishments in primary_zip.
       - name: ev_park_opportunity_score
-        description: Composite 0-100 score weighting corridor traffic (30%), off-highway buffer (20%), permit growth (25%), commercial/mixed-use zoning (15%), and stretch amenities (10%).
+        description: Composite 0-100 score weighting corridor traffic (30%), off-highway buffer (20%), permit growth (25%), commercial/mixed-use zoning (15%), and stretch amenities (10%), minus 2.0 points per existing EV charger permit (capped at -10.0 points).
         data_tests:
           - not_null
       - name: site_tier

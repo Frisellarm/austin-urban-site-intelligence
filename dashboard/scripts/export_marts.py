@@ -58,6 +58,8 @@ MART_QUERIES = {
             permits_90d,
             commercial_permits_24m,
             commercial_finish_out_and_sign_permits_24m,
+            ev_charger_permits_24m,
+            ev_charger_saturation_penalty,
             new_housing_units_24m,
             commercial_valuation_24m,
             total_new_add_sqft_24m,

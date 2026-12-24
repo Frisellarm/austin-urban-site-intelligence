@@ -15,6 +15,8 @@ export interface EvParkSite {
   permits_90d: number;
   commercial_permits_24m: number;
   commercial_finish_out_and_sign_permits_24m: number;
+  ev_charger_permits_24m?: number;
+  ev_charger_saturation_penalty?: number;
   new_housing_units_24m: number;
   commercial_valuation_24m: number;
   total_new_add_sqft_24m: number;
@@ -52,6 +54,8 @@ export interface ZipBusinessGrowth {
   permits_12m: number;
   commercial_permits_24m: number;
   commercial_finish_out_and_sign_permits_24m: number;
+  ev_charger_permits_24m?: number;
+  ev_charger_saturation_penalty?: number;
   new_housing_units_24m: number;
   commercial_valuation_24m: number;
   total_new_add_sqft_24m: number;
