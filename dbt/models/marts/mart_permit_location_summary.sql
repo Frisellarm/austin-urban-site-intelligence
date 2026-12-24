@@ -181,4 +181,3 @@ LEFT JOIN top_descriptions AS td
    AND la.permit_class_mapped = td.permit_class_mapped
    AND la.permit_type = td.permit_type
    AND la.work_class = td.work_class
-ORDER BY la.permits_24m DESC, la.total_job_valuation_24m DESC
