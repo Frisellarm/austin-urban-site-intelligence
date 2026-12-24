@@ -130,8 +130,22 @@ All improvements should be developed on dedicated feature branches and reviewed 
 | `ci/` | GitHub Actions workflows or deployment updates | `ci/pages-auto-deploy` |
 | `chore/` | Config, dependency, or `.gitignore` maintenance | `chore/ignore-local-json` |
 
+### Commit & PR Title Prefixes (Conventional Commits)
+
+Prefix every commit message and PR title with `<type>:` (optionally scoped like `feat(duckdb):` or `fix(ci):`) so `git log` stays scannable:
+
+| Commit Prefix | When to Use | Example |
+| --- | --- | --- |
+| `feat:` | New feature, model, snapshot, or dashboard view | `feat: add 14d snapshot audit log tab` |
+| `fix:` | Bug fix in ingestion, SQL, CI, or frontend | `fix(ci): use ci_baseline_prod.duckdb for runner cleanup` |
+| `docs:` | Documentation, diagrams, or harness updates | `docs: separate BigQuery and DuckDB flow guides` |
+| `refactor:` | Code or SQL restructuring without behavior changes | `refactor: extract shared DuckDB parquet loader` |
+| `ci:` | GitHub Actions workflows or deployment config | `ci: add PR DuckDB clone and auto-cleanup workflow` |
+| `chore:` | Dependency bumps, `.gitignore`, or maintenance | `chore: ignore local .duckdb warehouse files` |
+
 ### Pull Request Checklist
 
-1. **Clear description:** Summarize **what** changed, **why** it was needed, and any **BigQuery schema or cost impact** (e.g., whether `--full-refresh` is needed on existing tables).
-2. **Sandbox isolation:** Test dbt changes against `dev_sandbox` (or `DBT_DATASET=<your_name>_dev`) with `dbt build --target dev` before opening a PR.
-3. **Verification evidence:** Include outputs from `uv run ingest/load_permits.py --dry-run`, `dbt parse` / `dbt build --target dev`, and `npm run build` (if `dashboard/` was touched).
+1. **Prefixed branch, commits & PR title:** Use matching branch prefixes (`feat/`, `fix/`, `docs/`, ...) and commit/PR prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`).
+2. **Clear description:** Summarize **what** changed, **why** it was needed, and any **BigQuery schema or cost impact** (e.g., whether `--full-refresh` is needed on existing tables).
+3. **Sandbox / local isolation:** Test BigQuery changes against `dev_sandbox` (`dbt build --target dev`) or run `dbt_duckdb` locally (`dbt build --target local`) before opening a PR.
+4. **Verification evidence:** Include outputs from `uv run ingest/load_permits.py --dry-run`, `dbt parse` / `dbt build`, and `npm run build` (if `dashboard/` was touched).

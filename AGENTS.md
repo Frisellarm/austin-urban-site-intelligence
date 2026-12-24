@@ -37,6 +37,8 @@ Instructions for AI coding assistants (Antigravity, Codex, Claude Code, Cursor) 
 
 - Always work on prefixed branches rather than committing feature work directly to `main`:
   - `feat/<topic>` | `fix/<topic>` | `docs/<topic>` | `refactor/<topic>` | `ci/<topic>` | `chore/<topic>`
+- Always prefix commit messages and PR titles using Conventional Commits (`<type>: <summary>` or `<type>(<scope>): <summary>`):
+  - `feat:` | `fix:` | `docs:` | `refactor:` | `ci:` | `chore:`
 - Every PR description must state **what** changed, **why**, any **BigQuery schema/`--full-refresh` impact**, and **verification commands/results**.
 - Run the relevant checks before finishing:
   - Ingestion: `uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 100`
