@@ -5,6 +5,7 @@
 #     "google-cloud-bigquery>=3.25.0",
 #     "pyarrow>=17.0.0",
 #     "python-dotenv>=1.0.1",
+#     "pyyaml>=6.0.2",
 # ]
 # ///
 """Sync DuckDB snapshot and 14-day audit tables to/from BigQuery using free batch Parquet loads.
@@ -23,6 +24,7 @@ import argparse
 import logging
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -31,6 +33,12 @@ import pyarrow.parquet as pq
 from dotenv import find_dotenv, load_dotenv
 from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ingest.metadata_docs import apply_bigquery_descriptions, apply_duckdb_comments
 
 DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parent.parent / "dbt_duckdb" / "local_warehouse.duckdb"
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -143,8 +151,16 @@ def run_push(
                 size_kb = parquet_file.stat().st_size / 1024.0
 
                 if dry_run:
+                    has_tbl_doc, doc_cols = apply_bigquery_descriptions(
+                        client=None,
+                        project_id=project_id,
+                        dataset_id=d_clean,
+                        table_id=t_clean,
+                        logical_layer=s_clean,
+                        dry_run=True,
+                    )
                     logger.info(
-                        "[DRY-RUN] Would batch load %s.%s -> %s.%s.%s (%d rows, %.1f KB Parquet)",
+                        "[DRY-RUN] Would batch load %s.%s -> %s.%s.%s (%d rows, %.1f KB Parquet; docs: table=%s, %d cols)",
                         s_clean,
                         t_clean,
                         project_id,
@@ -152,6 +168,8 @@ def run_push(
                         t_clean,
                         arrow_tbl.num_rows,
                         size_kb,
+                        has_tbl_doc,
+                        doc_cols,
                     )
                     continue
 
@@ -166,6 +184,13 @@ def run_push(
                         fh, table_ref, location=location, job_config=job_config
                     )
                 job.result()
+                apply_bigquery_descriptions(
+                    client=bq_client,
+                    project_id=project_id,
+                    dataset_id=d_clean,
+                    table_id=t_clean,
+                    logical_layer=s_clean,
+                )
                 logger.info(
                     "Batch-loaded %s.%s -> %s (%d rows, %.1f KB)",
                     s_clean,
@@ -222,6 +247,12 @@ def run_pull(
                 f'CREATE OR REPLACE TABLE "snapshots"."{t_clean}" AS SELECT * FROM _bq_pull_stage'
             )
             conn.unregister("_bq_pull_stage")
+            apply_duckdb_comments(
+                conn,
+                schema_name="snapshots",
+                table_name=t_clean,
+                logical_layer="snapshots",
+            )
             logger.info(
                 "Pulled %s -> %s (snapshots.%s, %d rows)",
                 table_ref,

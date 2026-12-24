@@ -42,6 +42,7 @@ from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
 
 from duckdb_loader import DEFAULT_DUCKDB_PATH, load_parquet_to_duckdb
+from metadata_docs import apply_bigquery_descriptions
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
 ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\s*$")
@@ -267,6 +268,13 @@ def batch_load_parquet(
     with parquet_path.open("rb") as fh:
         job = client.load_table_from_file(fh, table_ref, location=location, job_config=job_config)
     job.result()
+    apply_bigquery_descriptions(
+        client=client,
+        project_id=project_id,
+        dataset_id=dataset_id,
+        table_id=table_id,
+        logical_layer="raw",
+    )
     dest = client.get_table(table_ref)
     logger.info("Loaded %s: %d rows (%d KB)", table_ref, dest.num_rows, (dest.num_bytes or 0) // 1024)
 

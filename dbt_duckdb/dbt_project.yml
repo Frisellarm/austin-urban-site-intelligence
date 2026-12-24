@@ -29,4 +29,7 @@ models:
 
 snapshots:
   atx_permits_duckdb:
+    +persist_docs:
+      relation: true
+      columns: true
     +schema: snapshots

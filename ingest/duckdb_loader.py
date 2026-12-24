@@ -9,6 +9,11 @@ from pathlib import Path
 
 import duckdb
 
+try:
+    from ingest.metadata_docs import apply_duckdb_comments
+except ImportError:
+    from metadata_docs import apply_duckdb_comments
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parent.parent / "dbt_duckdb" / "local_warehouse.duckdb"
@@ -111,6 +116,7 @@ def load_parquet_to_duckdb(
 
         count_row = conn.execute(f"SELECT COUNT(*) FROM {q_schema}.{q_table}").fetchone()
         total_rows = int(count_row[0]) if count_row else 0
+        apply_duckdb_comments(conn, schema_name=schema_name, table_name=table_name, logical_layer="raw")
         logger.info(
             "DuckDB load complete -> %s (%s.%s, mode=%s, total_rows=%d)",
             db_path,
