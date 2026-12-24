@@ -4,18 +4,20 @@
 
 - [`uv`](https://docs.astral.sh/uv/) (`uv --version`)
 - Node.js 20+ & `npm` (for `dashboard/`)
-- Google Cloud SDK (`gcloud`) authenticated for local BigQuery runs:
+- Optional `.env` in repo root with `SOCRATA_APP_TOKEN=...` (automatically loaded by `python-dotenv`, gitignored).
+- *(BigQuery Flow Only)* Google Cloud SDK (`gcloud`) authenticated locally:
   ```bash
   gcloud auth application-default login
   gcloud config set project atx-permits-dw-prod
   ```
-- Optional `.env` in repo root with `SOCRATA_APP_TOKEN=...` (automatically loaded by `python-dotenv`, gitignored).
 
 ---
 
-## Local Pipeline Execution
+## Choose Your Local Execution Flow
 
-### 1. Local DuckDB Flow (`dbt_duckdb/`, Profile: `atx_permits_duckdb`)
+> For dedicated step-by-step walkthroughs with flowcharts, see **[Flow 1: BigQuery Cloud](flow_bigquery.md)** or **[Flow 2: Local DuckDB](flow_duckdb.md)**.
+
+### Flow A — Local DuckDB (`dbt_duckdb/`, Profile: `atx_permits_duckdb`)
 
 Run the standalone DuckDB pipeline (`ingest` → `dbt_duckdb/local_warehouse.duckdb` `raw` → `staging` → `snapshots` → `marts` → Tremor dashboard) locally with **native DuckDB SQL**, **zero BigQuery calls**, and full `MERGE` DML snapshot history:
 
@@ -38,7 +40,9 @@ cd dashboard && npm install && npm run dev   # http://localhost:5173
 
 ---
 
-### 2. Cloud Ingestion (BigQuery)
+### Flow B — BigQuery Cloud (`dbt/`, Profile: `atx_permits`)
+
+#### 1. Cloud Ingestion (BigQuery `raw.*`)
 
 ```bash
 # Dry-run Socrata permit extraction (no BigQuery write)
@@ -57,7 +61,7 @@ uv run ingest/load_permits.py --since 2026-10-01 --until 2026-11-01
 uv run ingest/load_enrichments.py
 ```
 
-### 3. dbt (`dev_sandbox` vs. `prod` on BigQuery)
+#### 2. dbt (`dev_sandbox` vs. `prod` on BigQuery)
 
 ```bash
 cp dbt/profiles.yml.example dbt/profiles.yml
@@ -71,7 +75,7 @@ uvx --from dbt-core --with dbt-bigquery dbt source freshness --profiles-dir . --
 uvx --from dbt-core --with dbt-bigquery dbt build --profiles-dir . --target prod
 ```
 
-### 4. Local Tremor Dashboard (from BigQuery)
+#### 3. Local Tremor Dashboard (from BigQuery)
 
 ```bash
 # Export live BigQuery marts + refresh 49 Austin ZIP GeoJSON polygons

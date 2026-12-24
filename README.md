@@ -5,7 +5,7 @@ An end-to-end, **$0.00/month** analytics engineering pipeline that ingests **2.3
 ### Live Dashboards
 
 - **Looker Studio (Live BigQuery):** [Austin Urban Growth & Site Intelligence Report](https://datastudio.google.com/u/0/reporting/3ba31501-9e53-4deb-b5f4-e493ceb8ccdf/page/p_r6qlawk49d)
-- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-urban-site-intelligence/` *(custom React/Tailwind UI with bidirectional cross-filtering and Census ZCTA ZIP boundaries)*
+- **Tremor + Leaflet Web App (GitHub Pages):** `https://frisellarm.github.io/austin-urban-site-intelligence/` *(custom React/Tailwind UI with bidirectional cross-filtering, Census ZCTA ZIP boundaries, and the 14-day Snapshot Audit Log tab)*
 
 ---
 
@@ -17,21 +17,37 @@ An end-to-end, **$0.00/month** analytics engineering pipeline that ingests **2.3
 
 ---
 
-## Architecture at a Glance
+## Two Separate Pipeline Flows (Choose Your Engine)
+
+This repository keeps **BigQuery** and **DuckDB** in separate dbt projects, profiles, and native SQL dialects so neither pollutes the other:
+
+| Flow | dbt Project & Profile | SQL & Materialization | Best For | Detailed Guide |
+| --- | --- | --- | --- | --- |
+| **1. BigQuery Cloud** | `dbt/` (`atx_permits`) | Pure BigQuery SQL (`CREATE OR REPLACE TABLE` DDL, zero DML) | \$0.00/mo Sandbox production warehouse, nightly cron, Looker Studio, GitHub Pages | [docs/flow_bigquery.md](docs/flow_bigquery.md) |
+| **2. Local DuckDB** | `dbt_duckdb/` (`atx_permits_duckdb`) | Pure DuckDB SQL + `MERGE` YAML snapshots (`snapshots.yml`) | Offline development, full DML SCD Type 2 history, 14-day audit log, zero-secret PR CI | [docs/flow_duckdb.md](docs/flow_duckdb.md) |
+
+### Flow 1 — BigQuery Cloud Flow
 
 ```mermaid
 flowchart LR
-    SRC["City of Austin Socrata + TxDOT AADT + US Census ZBP"]
-    ING["uv Python + PyArrow Parquet Batch Load"]
-    RAW["BigQuery raw"]
-    STG["dbt staging"]
-    MRT["dbt marts"]
-    LS["Looker Studio Live BI"]
-    GH["Tremor + Leaflet Web App on GitHub Pages"]
+    SRC1["Socrata + TxDOT + Census"] --> INGBQ["ingest/*.py (Parquet Batch Load)"]
+    INGBQ --> BQRAW["BigQuery raw.*"]
+    BQRAW --> DBT["dbt/ (BigQuery DDL)"]
+    DBT --> BQMRT["BigQuery marts.*"]
+    BQMRT --> LS["Looker Studio"]
+    BQMRT -->|"export_marts.py --target prod"| GH["GitHub Pages UI"]
+```
 
-    SRC --> ING --> RAW --> STG --> MRT
-    MRT --> LS
-    MRT -->|"Static JSON + ZCTA GeoJSON"| GH
+### Flow 2 — Local DuckDB Flow (Full DML + Snapshots)
+
+```mermaid
+flowchart LR
+    SRC2["Socrata + TxDOT + Census"] --> INGDK["ingest/*.py --target duckdb"]
+    INGDK --> DKRAW["DuckDB raw.*"]
+    DKRAW --> DBTDUCK["dbt_duckdb/ (DuckDB SQL + snapshots.yml)"]
+    DBTDUCK --> DKMRT["DuckDB marts.* + 14d Audit"]
+    DKMRT -->|"export_marts.py --target local"| LOCALUI["Local Tremor UI"]
+    DKMRT -.->|"Optional Parquet Batch Push"| BQSYNC["BigQuery marts & snapshots"]
 ```
 
 ---
@@ -51,29 +67,36 @@ Detailed context on why each component and design decision was chosen lives in [
 
 | Guide | What It Covers |
 | --- | --- |
-| [System Architecture & Tech Choices](docs/architecture.md) | Stack rationale (`uv` vs. Meltano, BigQuery partitioning, Tremor vs. Looker Studio) and $0/mo cost guardrails |
+| [Flow 1: BigQuery Cloud](docs/flow_bigquery.md) | End-to-end BigQuery `dbt/` flow (`atx_permits`), Sandbox DDL guardrails, `gcloud` setup, and cloning |
+| [Flow 2: Local DuckDB](docs/flow_duckdb.md) | End-to-end DuckDB `dbt_duckdb/` flow (`atx_permits_duckdb`), YAML snapshots, 14d audit log, and local cloning |
+| [System Architecture & Tech Choices](docs/architecture.md) | Stack rationale (`uv` vs. Meltano, BigQuery vs. DuckDB separation) and $0/mo cost guardrails |
 | [Ingestion & Enrichments](docs/ingestion_and_enrichments.md) | Socrata `:updated_at` vs. `issue_date`/`statusdate` findings, bronze watermarks, TxDOT AADT, Zoning, and Census ZBP |
-| [dbt Modeling & BI Layer](docs/modeling_and_bi.md) | Staging cleaning rules, mart schemas, EV Park scoring formula, tests, and dual BI architecture |
+| [dbt Modeling & BI Layer](docs/modeling_and_bi.md) | Staging cleaning rules, mart schemas, YAML snapshots, `snapshot_changes` macro, and EV Park scoring |
 | [Entity Relationship Diagram (ERD)](docs/erd.md) | Mermaid lineage & full `staging` / `marts` ERD with primary/foreign keys and spatial joins |
-| [Setup, Operations & Contributing](docs/setup_and_operations.md) | Local `dev_sandbox`/`prod` commands, branch prefixes, PR checklist, and GitHub Pages |
+| [Setup, Operations & Contributing](docs/setup_and_operations.md) | Combined CLI reference, GitHub Actions CI/CD, branch prefixes, and PR checklist |
 | [AI Coding Harness](AGENTS.md) | Unified repo rules & [workspace runbook skill](.agents/skills/pipeline-runbook/SKILL.md) for AI agents |
 
 ---
 
-## Quickstart (Local)
+## Quickstart (Choose Your Flow)
 
+### Option A — Local DuckDB (Zero GCP Setup, Full DML + Snapshots)
 ```bash
-# 1. Dry-run Socrata permit ingestion (reads SOCRATA_APP_TOKEN from .env if present)
-uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 100
-
-# 2. Or run the standalone local DuckDB flow (raw + DuckDB SQL + YAML snapshots)
 uv run ingest/load_permits.py --target duckdb --lookback-days 30
 uv run ingest/load_enrichments.py --target duckdb
+cp dbt_duckdb/profiles.yml.example dbt_duckdb/profiles.yml
 cd dbt_duckdb && uvx --from dbt-core --with dbt-duckdb dbt build --profiles-dir . --target local && cd ..
-
-# 3. Export marts (from local DuckDB or live BigQuery) & run the Tremor dashboard
-uv run dashboard/scripts/export_marts.py --target local   # or --target prod (requires gcloud ADC)
+uv run dashboard/scripts/export_marts.py --target local
 cd dashboard && npm install && npm run dev   # http://localhost:5173
 ```
 
-See [docs/setup_and_operations.md](docs/setup_and_operations.md) for full `dbt build` and GitHub Actions deployment instructions.
+### Option B — BigQuery Cloud (Sandbox DDL, Requires `gcloud` ADC)
+```bash
+uv run ingest/load_permits.py --dry-run --max-pages 1 --page-size 100
+cp dbt/profiles.yml.example dbt/profiles.yml
+cd dbt && uvx --from dbt-core --with dbt-bigquery dbt build --profiles-dir . --target dev && cd ..
+uv run dashboard/scripts/export_marts.py --target prod
+cd dashboard && npm install && npm run dev   # http://localhost:5173
+```
+
+See [docs/flow_duckdb.md](docs/flow_duckdb.md), [docs/flow_bigquery.md](docs/flow_bigquery.md), and [docs/setup_and_operations.md](docs/setup_and_operations.md) for full details.

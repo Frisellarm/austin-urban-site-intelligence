@@ -1,6 +1,10 @@
 # System Architecture & Technology Choices
 
-## End-to-End Pipeline Flow
+## Two Separate End-to-End Flows
+
+The project maintains **two independent dbt projects & SQL dialects** backed by shared Python extraction scripts:
+- **[Flow 1: BigQuery Cloud](flow_bigquery.md)** (`dbt/`, profile `atx_permits`) — DDL-only BigQuery Standard SQL for \$0/mo BigQuery Sandbox.
+- **[Flow 2: Local DuckDB](flow_duckdb.md)** (`dbt_duckdb/`, profile `atx_permits_duckdb`) — Native DuckDB SQL with full DML (`MERGE` YAML snapshots + 14-day audit log).
 
 ```mermaid
 flowchart TD
@@ -11,40 +15,47 @@ flowchart TD
         S4["US Census 2022 ZBP + TIGERweb ZCTA"]
     end
 
-    subgraph Ingest["GitHub Actions + uv Batch Ingest"]
-        L1["load_permits.py - Snappy Parquet"]
-        L2["load_enrichments.py - Snappy Parquet"]
+    subgraph BQFlow["Flow 1: BigQuery Cloud (dbt/ - atx_permits)"]
+        L1["load_permits.py + load_enrichments.py"]
+        R["BigQuery raw.*"]
+        STG["dbt/ staging.* or dev_sandbox (DDL)"]
+        MRT["dbt/ marts.* or dev_sandbox (DDL)"]
+        L1 --> R --> STG --> MRT
     end
 
-    subgraph BQ["Google BigQuery - atx-permits-dw-prod"]
-        R["raw.* - DAY _ingested_at partitioned"]
-        STG["staging.* or dev_sandbox - MONTH issue_date partitioned"]
-        MRT["marts.* or dev_sandbox - Pre-aggregated <10 MB"]
+    subgraph DuckFlow["Flow 2: Local DuckDB (dbt_duckdb/ - atx_permits_duckdb)"]
+        L2["ingest/*.py --target duckdb"]
+        DR["DuckDB raw.*"]
+        DS["dbt_duckdb/ staging.*"]
+        DSNAP["snapshots.yml (MERGE SCD2)"]
+        DM["dbt_duckdb/ marts.* + 14d Audit"]
+        L2 --> DR --> DS --> DSNAP --> DM
+        DS --> DM
     end
 
     subgraph BI["Dual BI Layer"]
         LS["Looker Studio - Live BigQuery"]
-        TR["Tremor + Leaflet App - GitHub Pages"]
+        TR["Tremor + Leaflet App - GitHub Pages or Local"]
     end
 
-    S1 --> L1 --> R
-    S2 --> L2 --> R
-    S3 --> L2
-    S4 --> L2
-    R --> STG --> MRT
+    Sources --> L1
+    Sources --> L2
     MRT --> LS
-    MRT -->|"export_marts.py Static JSON"| TR
+    MRT -->|"export_marts.py --target prod"| TR
+    DM -->|"export_marts.py --target local"| TR
+    DSNAP & DM -.->|"sync_duckdb_to_bigquery.py (Zero-DML Parquet)"| MRT
 ```
 
 ## Why Each Tool Was Chosen
 
 | Layer | Choice | Why We Chose It (and What We Avoided) |
 | --- | --- | --- |
-| **Ingestion** | Standalone `uv` scripts ([load_permits.py](../ingest/load_permits.py), [load_enrichments.py](../ingest/load_enrichments.py)) + YAML ([config.yml](../ingest/config.yml)) | **~1s cold start** via PEP 723 inline dependencies, zero external state DB needed, and explicit `$select` column pruning (19 cols vs. 70+ raw cols). Avoided heavier Singer/Meltano stacks because `tap-socrata` lacks custom `issue_date OR statusdate` filtering and many BigQuery targets default to paid streaming inserts or require GCS staging buckets. |
-| **Warehouse** | Google BigQuery (`atx-permits-dw-prod`, `US`) | Serverless **$0.00/mo Always-Free Tier** (**10 GiB** active storage, **1 TiB/mo** queries) with native `ST_DISTANCE` / `ST_GEOGPOINT` geospatial functions for spatial corridor joins. |
-| **Transformation** | `dbt-bigquery` | SQL-first lineage, `CREATE OR REPLACE TABLE` DDL builds (BigQuery Sandbox compatible with zero DML), built-in schema tests (`unique`, `not_null`, `accepted_values`), dbt unit tests, source freshness checks, and `persist_docs` column metadata sync into BigQuery. |
-| **Orchestration** | GitHub Actions (`07:00 UTC` cron) | Serverless compute (**unlimited free minutes** on public repos; 2,000 free min/mo on private repos) — eliminates GCP VM or Cloud Composer costs. |
-| **BI & Visualization** | Looker Studio **+** Tremor (`React 18` + `Leaflet`) | **Looker Studio** provides zero-ops live BigQuery reporting; **Tremor + Leaflet** gives version-controlled UI, bidirectional click cross-filtering, real Census ZIP choropleth polygons, and $0 BigQuery query cost per pageview via static JSON exports. |
+| **Ingestion** | Standalone `uv` scripts ([load_permits.py](../ingest/load_permits.py), [load_enrichments.py](../ingest/load_enrichments.py)) + YAML ([config.yml](../ingest/config.yml)) | **~1s cold start** via PEP 723 inline dependencies, zero external state DB needed, and explicit `$select` column pruning (19 cols vs. 70+ raw cols). Supports both BigQuery batch loads and local DuckDB via `--target duckdb`. |
+| **Cloud Warehouse** | Google BigQuery (`atx-permits-dw-prod`, `US`) | Serverless **$0.00/mo Always-Free Tier** (**10 GiB** active storage, **1 TiB/mo** queries) with native `ST_DISTANCE` / `ST_GEOGPOINT` geospatial functions for Looker Studio & GitHub Pages. |
+| **Local Engine** | DuckDB (`dbt_duckdb/local_warehouse.duckdb`) | Zero-cost offline warehouse supporting native `MERGE` DML, dbt v1.9+ YAML snapshots, and isolated `dev_sandbox.duckdb` cloning without touching GCP. |
+| **Transformation** | Separate `dbt/` (`dbt-bigquery`) **+** `dbt_duckdb/` (`dbt-duckdb`) | Splitting projects keeps native BigQuery Standard SQL separate from native DuckDB SQL (zero confusing cross-dialect Jinja wrappers). |
+| **Orchestration** | GitHub Actions | Serverless compute (**unlimited free minutes** on public repos) for `07:00 UTC` BigQuery + DuckDB snapshot sync runs, PR DuckDB DML CI, and Pages deploys. |
+| **BI & Visualization** | Looker Studio **+** Tremor (`React 18` + `Leaflet`) | **Looker Studio** provides zero-ops live BigQuery reporting; **Tremor + Leaflet** gives version-controlled UI, bidirectional cross-filtering, real Census ZIP choropleth polygons, and the **Snapshot Audit Log (14d)** tab. |
 
 ## $0.00/Month Cost & Quota Guardrails
 

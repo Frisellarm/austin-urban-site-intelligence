@@ -21,7 +21,7 @@ Every ingested row carries four lineage/watermark columns:
 - `_batch_id` — Unique run ID (`YYYYMMDDTHHMMSSZ_<hex>`) for auditing or rolling back a single batch.
 - `_load_mode` — `'full_refresh'`, `'incremental'`, or `'backfill_window'`.
 
-On default incremental runs, `load_permits.py` queries BigQuery for `GREATEST(MAX(issue_date), MAX(statusdate))` across the last 60 days of `_ingested_at` partitions (with a 7-day safety overlap and 14-day fallback). Specific historical windows can also be replayed anytime using `--since` and `--until`.
+On default incremental runs, `load_permits.py` queries BigQuery (or local DuckDB when `--target duckdb` is passed) for `GREATEST(MAX(issue_date), MAX(statusdate))` across the last 60 days of `_ingested_at` records (with a 7-day safety overlap and 14-day fallback). Specific historical windows can also be replayed anytime using `--since` and `--until`. Both loaders write via shared Parquet helpers (`load_table_from_file()` for BigQuery, or [duckdb_loader.py](../ingest/duckdb_loader.py) for local DuckDB).
 
 ---
 
