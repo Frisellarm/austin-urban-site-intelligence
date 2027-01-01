@@ -27,7 +27,6 @@ import logging
 import os
 import re
 import tempfile
-import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -42,6 +41,8 @@ from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
 
 from duckdb_loader import DEFAULT_DUCKDB_PATH, load_parquet_to_duckdb
+from http_retry import request_json_with_retry as shared_request_json_with_retry
+from http_retry import request_with_retry
 from metadata_docs import apply_bigquery_descriptions
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
@@ -206,26 +207,16 @@ def request_json_with_retry(
     client: httpx.Client,
     url: str,
     params: dict[str, Any] | None = None,
-    max_retries: int = 5,
+    max_retries: int = 7,
 ) -> Any:
-    for attempt in range(1, max_retries + 1):
-        try:
-            response = client.get(url, params=params)
-            if response.status_code in {429, 500, 502, 503, 504}:
-                raise httpx.HTTPStatusError(
-                    f"Transient HTTP {response.status_code}",
-                    request=response.request,
-                    response=response,
-                )
-            response.raise_for_status()
-            return response.json()
-        except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
-            if attempt == max_retries:
-                raise
-            wait_s = min(2**attempt, 30)
-            logger.warning("Request failed (%d/%d): %s. Retrying in %ds...", attempt, max_retries, exc, wait_s)
-            time.sleep(wait_s)
-    return None
+    return shared_request_json_with_retry(
+        client,
+        url,
+        params=params,
+        max_retries=max_retries,
+        logger=logger,
+        source_name="Enrichment API",
+    )
 
 
 def ensure_dataset_exists(
@@ -441,14 +432,12 @@ def extract_census_zbp(
     zip_prefixes = tuple(str(p) for p in zbp_cfg.get("zip_prefixes", ["786", "787"]))
     ref_year = int(zbp_cfg.get("reference_year", 2022))
 
-    with httpx.Client(timeout=httpx.Timeout(120.0)) as client:
+    with httpx.Client(timeout=httpx.Timeout(120.0), follow_redirects=True) as client:
         logger.info("[census_zbp] Downloading totals ZIP: %s", totals_url)
-        totals_resp = client.get(totals_url)
-        totals_resp.raise_for_status()
+        totals_resp = request_with_retry(client, totals_url, logger=logger, source_name="Census ZBP")
 
         logger.info("[census_zbp] Downloading detail ZIP: %s", detail_url)
-        detail_resp = client.get(detail_url)
-        detail_resp.raise_for_status()
+        detail_resp = request_with_retry(client, detail_url, logger=logger, source_name="Census ZBP")
 
     totals_by_zip: dict[str, dict[str, Any]] = {}
     with zipfile.ZipFile(io.BytesIO(totals_resp.content)) as zf:
