@@ -2,8 +2,8 @@ name: Austin Permits Nightly Pipeline
 
 on:
   schedule:
-    # 07:00 UTC daily (01:00 CST / 02:00 CDT Austin time)
-    - cron: "0 7 * * *"
+    # 08:23 UTC daily (02:23 CST / 03:23 CDT Austin time; avoids :00 UTC GitHub cron queue spikes)
+    - cron: "23 8 * * *"
   workflow_dispatch:
     inputs:
       environment:

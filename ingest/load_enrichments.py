@@ -207,7 +207,7 @@ def request_json_with_retry(
     client: httpx.Client,
     url: str,
     params: dict[str, Any] | None = None,
-    max_retries: int = 7,
+    max_retries: int = 10,
 ) -> Any:
     return shared_request_json_with_retry(
         client,

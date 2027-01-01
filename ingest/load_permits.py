@@ -27,6 +27,7 @@ import datetime as dt
 import logging
 import os
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -344,8 +345,9 @@ def extract_to_parquet(
     socrata_cfg = cfg["socrata"]
     endpoint = str(socrata_cfg["endpoint"])
     order_by = str(socrata_cfg.get("order_by", ":id"))
-    timeout_seconds = float(socrata_cfg.get("timeout_seconds", 60.0))
-    max_retries = int(socrata_cfg.get("max_retries", 5))
+    timeout_seconds = float(socrata_cfg.get("timeout_seconds", 90.0))
+    max_retries = int(socrata_cfg.get("max_retries", 10))
+    page_delay_seconds = float(socrata_cfg.get("page_delay_seconds", 0.5))
     select_expr = ",".join(socrata_cfg["select_fields"])
 
     if where_clause:
@@ -403,6 +405,8 @@ def extract_to_parquet(
             if batch_count < page_size:
                 break
             offset += page_size
+            if page_delay_seconds > 0:
+                time.sleep(page_delay_seconds)
 
     return total_rows
 
