@@ -3,9 +3,10 @@
 socrata:
   dataset_id: "3syk-w9eu"
   endpoint: "https://data.austintexas.gov/resource/3syk-w9eu.json"
-  page_size: 50000
-  timeout_seconds: 60.0
-  max_retries: 8
+  page_size: 1000
+  timeout_seconds: 90.0
+  max_retries: 10
+  page_delay_seconds: 0.75
   order_by: ":id"
   select_fields:
     - permit_number
