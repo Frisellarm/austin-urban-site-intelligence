@@ -20,7 +20,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import logging
 import os
+import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -31,10 +33,23 @@ from dotenv import find_dotenv, load_dotenv
 from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ingest.http_retry import request_json_with_retry
+
 try:
     from dashboard.scripts.description_cleaner import enrich_permit_location_row
 except ImportError:
     from description_cleaner import enrich_permit_location_row
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%dT%H:%M:%SZ",
+)
+logger = logging.getLogger("export_marts")
 
 DEFAULT_DUCKDB_PATH = Path(__file__).resolve().parents[2] / "dbt_duckdb" / "local_warehouse.duckdb"
 
@@ -355,12 +370,13 @@ def fetch_zip_boundaries(zip_codes: list[str], output_path: Path) -> int:
         return 0
 
     features: list[dict[str, Any]] = []
-    chunk_size = 40
-    with httpx.Client(timeout=httpx.Timeout(60.0)) as client:
+    chunk_size = 25
+    with httpx.Client(timeout=httpx.Timeout(60.0), follow_redirects=True) as client:
         for idx in range(0, len(clean_zips), chunk_size):
             chunk = clean_zips[idx : idx + chunk_size]
             quoted = ",".join(f"'{z}'" for z in chunk)
-            resp = client.get(
+            payload = request_json_with_retry(
+                client,
                 TIGERWEB_ZCTA_URL,
                 params={
                     "where": f"ZCTA5 IN ({quoted})",
@@ -370,9 +386,11 @@ def fetch_zip_boundaries(zip_codes: list[str], output_path: Path) -> int:
                     "maxAllowableOffset": "0.0005",
                     "f": "geojson",
                 },
+                max_retries=7,
+                expected_type=dict,
+                logger=logger,
+                source_name="Census TIGERweb",
             )
-            resp.raise_for_status()
-            payload = resp.json()
             features.extend(payload.get("features", []))
 
     geojson = {"type": "FeatureCollection", "features": features}

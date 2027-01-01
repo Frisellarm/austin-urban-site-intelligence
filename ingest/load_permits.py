@@ -27,7 +27,6 @@ import datetime as dt
 import logging
 import os
 import tempfile
-import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -41,6 +40,7 @@ from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import bigquery
 
 from duckdb_loader import DEFAULT_DUCKDB_PATH, load_parquet_to_duckdb, query_duckdb_high_watermark
+from http_retry import request_json_with_retry
 from metadata_docs import apply_bigquery_descriptions
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("config.yml")
@@ -318,34 +318,16 @@ def fetch_page_with_retry(
     params: dict[str, Any],
     max_retries: int,
 ) -> list[dict[str, Any]]:
-    """Fetch a single SODA API page with exponential backoff on transient failures."""
-    for attempt in range(1, max_retries + 1):
-        try:
-            response = client.get(endpoint, params=params)
-            if response.status_code in {429, 500, 502, 503, 504}:
-                raise httpx.HTTPStatusError(
-                    f"Transient HTTP {response.status_code}",
-                    request=response.request,
-                    response=response,
-                )
-            response.raise_for_status()
-            payload = response.json()
-            if not isinstance(payload, list):
-                raise ValueError(f"Unexpected Socrata response type: {type(payload)}")
-            return payload
-        except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
-            if attempt == max_retries:
-                raise
-            wait_seconds = min(2**attempt, 30)
-            logger.warning(
-                "Socrata request failed (attempt %d/%d): %s. Retrying in %ds...",
-                attempt,
-                max_retries,
-                exc,
-                wait_seconds,
-            )
-            time.sleep(wait_seconds)
-    return []
+    """Fetch a single SODA API page with jittered exponential backoff and Retry-After support."""
+    return request_json_with_retry(
+        client,
+        endpoint,
+        params=params,
+        max_retries=max_retries,
+        expected_type=list,
+        logger=logger,
+        source_name="Socrata",
+    )
 
 
 def extract_to_parquet(
