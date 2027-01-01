@@ -1,19 +1,15 @@
 {{
     config(
-        materialized = "table",
-        partition_by = {
-            "field": "issue_date",
-            "data_type": "date",
-            "granularity": "month"
-        },
-        cluster_by = ["original_zip", "permit_class_mapped", "permit_type"]
+        materialized = "view"
     )
 }}
 
 /*
-  Staging model for City of Austin Issued Construction Permits (Socrata 3syk-w9eu).
-  - Materialized as a full CREATE OR REPLACE TABLE (DDL) so BigQuery Sandbox projects
-    without an attached billing account never hit DML (MERGE) restrictions.
+  Staging view for City of Austin Issued Construction Permits (Socrata 3syk-w9eu).
+  - Materialized as a zero-storage VIEW so BigQuery Sandbox projects do not hit
+    the 10 GiB free.storage quota from 14-day Time Travel / Fail-Safe retention of
+    daily 0.67 GiB CREATE OR REPLACE TABLE copies, and do not lose >60-day-old
+    historical permits to BigQuery Sandbox's 60-day partition expiration on issue_date.
   - Deduplicates by permit_number, retaining the latest _ingested_at / statusdate / socrata_updated_at.
   - Normalizes ZIP codes, validates coordinate/valuation/district bounds, and safely
     calculates approval_latency_days (guarding against ~860 inverted Socrata dates).

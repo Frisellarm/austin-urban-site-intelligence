@@ -4,8 +4,9 @@ models:
   - name: stg_austin_permits
     description: >
       Deduplicated, typed, and cleaned issued construction permits for the City of Austin
-      with standardized snake_case column names. Partitioned monthly by issue_date and
-      clustered by original_zip, permit_class_mapped, and permit_type.
+      with standardized snake_case column names. Materialized as a zero-storage view over
+      raw.austin_issued_permits to stay under BigQuery Sandbox free-storage limits and
+      preserve >60-day historical issue_date records.
     columns:
       - name: permit_number
         description: Unique City of Austin permit identifier (primary key).
